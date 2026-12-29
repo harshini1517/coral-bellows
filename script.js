@@ -10,7 +10,7 @@ const GAME_HEIGHT = 540;
 
 // Game state & core variables
 const game = {
-  state: "ready", // "ready" | "playing" | "paused" | "gameover"
+  state: "menu", // "menu" | "playing" | "paused" | "gameover"
   score: 0,
   bellowsEnergy: 100,
   maxEnergy: 100,
@@ -18,6 +18,16 @@ const game = {
   lastTimestamp: 0,
   currentStrength: 0.4,
 };
+
+// Menu & modal DOM elements
+const mainMenu = document.getElementById("mainMenu");
+const instructionsModal = document.getElementById("instructionsModal");
+const aboutModal = document.getElementById("aboutModal");
+const startBtn = document.getElementById("startBtn");
+const instructionsBtn = document.getElementById("instructionsBtn");
+const aboutBtn = document.getElementById("aboutBtn");
+const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
+const closeAboutBtn = document.getElementById("closeAboutBtn");
 
 // Input state
 const input = {
@@ -229,8 +239,13 @@ function render() {
     ctx.stroke();
   }
 
-  // 6. Coral formations
-  for (const coral of coralFormations) {
+  // 6. Glowing coral formations
+  for (let i = 0; i < coralFormations.length; i++) {
+    const coral = coralFormations[i];
+    const glowPulse = 10 + Math.sin(game.time * 2.2 + i * 0.9) * 6;
+    ctx.save();
+    ctx.shadowColor = coral.color;
+    ctx.shadowBlur = glowPulse;
     ctx.fillStyle = coral.color;
     if (coral.type === 0) {
       // Dome / brain coral
@@ -261,6 +276,7 @@ function render() {
         ctx.fill();
       }
     }
+    ctx.restore();
   }
 
   // 7. Drifting plankton
@@ -282,14 +298,16 @@ function render() {
     ctx.stroke();
   }
 
-  // 9. Minimal HUD / Title overlay
-  ctx.fillStyle = "rgba(230, 247, 255, 0.9)";
-  ctx.font = "bold 20px 'Segoe UI', sans-serif";
-  ctx.fillText("CORAL BELLOWS", 24, 36);
+  // 9. Minimal HUD (shown during active gameplay)
+  if (game.state === "playing") {
+    ctx.fillStyle = "rgba(230, 247, 255, 0.9)";
+    ctx.font = "bold 20px 'Segoe UI', sans-serif";
+    ctx.fillText("CORAL BELLOWS", 24, 36);
 
-  ctx.fillStyle = "rgba(180, 232, 255, 0.75)";
-  ctx.font = "14px 'Segoe UI', sans-serif";
-  ctx.fillText(`Score: ${game.score}`, 24, 60);
+    ctx.fillStyle = "rgba(180, 232, 255, 0.75)";
+    ctx.font = "14px 'Segoe UI', sans-serif";
+    ctx.fillText(`Score: ${game.score}  |  Press ESC for Menu`, 24, 60);
+  }
 }
 
 // Main game loop
@@ -306,9 +324,44 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+// Menu & modal handlers
+function showMainMenu() {
+  game.state = "menu";
+  mainMenu.classList.remove("hidden");
+  instructionsModal.classList.add("hidden");
+  aboutModal.classList.add("hidden");
+}
+
+function startGame() {
+  game.state = "playing";
+  game.score = 0;
+  game.bellowsEnergy = game.maxEnergy;
+  mainMenu.classList.add("hidden");
+  instructionsModal.classList.add("hidden");
+  aboutModal.classList.add("hidden");
+}
+
+startBtn.addEventListener("click", startGame);
+
+instructionsBtn.addEventListener("click", () => {
+  mainMenu.classList.add("hidden");
+  instructionsModal.classList.remove("hidden");
+});
+
+aboutBtn.addEventListener("click", () => {
+  mainMenu.classList.add("hidden");
+  aboutModal.classList.remove("hidden");
+});
+
+closeInstructionsBtn.addEventListener("click", showMainMenu);
+closeAboutBtn.addEventListener("click", showMainMenu);
+
 // Input listeners
 window.addEventListener("keydown", (e) => {
   input.keys.add(e.code);
+  if (e.code === "Escape" && game.state === "playing") {
+    showMainMenu();
+  }
 });
 
 window.addEventListener("keyup", (e) => {

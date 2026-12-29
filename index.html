@@ -10,6 +10,46 @@
 <body>
   <main class="game-wrapper">
     <canvas id="gameCanvas" width="960" height="540" aria-label="Coral Bellows 2D Canvas Game"></canvas>
+
+    <!-- Main Menu Overlay -->
+    <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
+      <div class="menu-card">
+        <p class="menu-subtitle">DEEP REEF ADVENTURE</p>
+        <h1 class="menu-title">CORAL BELLOWS</h1>
+        <div class="menu-buttons">
+          <button id="startBtn" class="menu-btn primary" type="button">Start Game</button>
+          <button id="instructionsBtn" class="menu-btn" type="button">Instructions</button>
+          <button id="aboutBtn" class="menu-btn" type="button">About</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instructions Modal -->
+    <section id="instructionsModal" class="modal-overlay hidden" aria-label="Instructions">
+      <div class="modal-card">
+        <h2>Instructions</h2>
+        <ul class="modal-list">
+          <li><strong>Move:</strong> Use <code>WASD</code> or <code>Arrow Keys</code> to glide through the reef.</li>
+          <li><strong>Coral Bellows:</strong> Press <code>Space</code> or <code>Click</code> to release a pressurized bubble pulse.</li>
+          <li><strong>Goal:</strong> Energize glowing corals, ride ocean currents, and collect drifting pearls.</li>
+          <li><strong>Menu:</strong> Press <code>Esc</code> anytime during play to return to the main menu.</li>
+        </ul>
+        <button id="closeInstructionsBtn" class="menu-btn primary" type="button">Back to Menu</button>
+      </div>
+    </section>
+
+    <!-- About Modal -->
+    <section id="aboutModal" class="modal-overlay hidden" aria-label="About">
+      <div class="modal-card">
+        <h2>About Coral Bellows</h2>
+        <p class="modal-text">
+          <strong>CORAL BELLOWS</strong> is a 2D HTML5 Canvas underwater arcade game set in a bioluminescent coral reef.
+          Harness the power of the reef's natural bellows to navigate currents, awaken dormant corals, and explore the deep.
+        </p>
+        <p class="modal-text muted">Built with HTML5 Canvas, CSS3, and Vanilla JavaScript.</p>
+        <button id="closeAboutBtn" class="menu-btn primary" type="button">Back to Menu</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>
