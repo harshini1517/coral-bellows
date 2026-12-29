@@ -40,6 +40,9 @@ const input = {
 // Environment collections
 const lightRays = [];
 const distantReefs = [];
+const reefShelves = [];
+const rocks = [];
+const crystalFormations = [];
 const kelpStrands = [];
 const coralFormations = [];
 const bubbles = [];
@@ -53,50 +56,96 @@ function randomRange(min, max) {
 function initEnvironment() {
   lightRays.length = 0;
   distantReefs.length = 0;
+  reefShelves.length = 0;
+  rocks.length = 0;
+  crystalFormations.length = 0;
   kelpStrands.length = 0;
   coralFormations.length = 0;
   bubbles.length = 0;
   plankton.length = 0;
 
   // Volumetric surface light rays
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     lightRays.push({
-      x: 90 + i * 165 + randomRange(-30, 30),
-      width: randomRange(55, 110),
-      alpha: randomRange(0.04, 0.09),
-      speed: randomRange(0.25, 0.55),
+      x: 70 + i * 145 + randomRange(-25, 25),
+      width: randomRange(60, 125),
+      alpha: randomRange(0.05, 0.11),
+      speed: randomRange(0.22, 0.5),
       phase: randomRange(0, Math.PI * 2),
     });
   }
 
-  // Distant reef silhouettes
-  for (let i = 0; i < 9; i++) {
-    distantReefs.push({
-      x: i * 125 - 30,
-      width: randomRange(90, 150),
-      height: randomRange(75, 155),
-      color: i % 2 === 0 ? "rgba(9, 44, 68, 0.7)" : "rgba(12, 54, 80, 0.6)",
-    });
-  }
-
-  // Swaying kelp strands
-  for (let i = 0; i < 14; i++) {
-    kelpStrands.push({
-      x: randomRange(30, GAME_WIDTH - 30),
-      baseY: GAME_HEIGHT - randomRange(28, 46),
-      segments: Math.floor(randomRange(6, 10)),
-      segmentLength: randomRange(16, 22),
-      swayOffset: randomRange(0, Math.PI * 2),
-      color: i % 2 === 0 ? "#137a63" : "#1a936f",
-    });
-  }
-
-  // Foreground coral formations
-  const coralPalette = ["#ff6b6b", "#ff9f43", "#f368e0", "#48dbfb", "#ff7f50"];
+  // Distant reef silhouettes (far depth layer)
   for (let i = 0; i < 10; i++) {
+    distantReefs.push({
+      x: i * 115 - 35,
+      width: randomRange(95, 165),
+      height: randomRange(90, 185),
+      color: i % 2 === 0 ? "rgba(7, 38, 60, 0.78)" : "rgba(10, 48, 74, 0.68)",
+    });
+  }
+
+  // Mid-ground terraced reef shelves
+  reefShelves.push(
+    { x: 0, y: GAME_HEIGHT - 145, width: 195, height: 32, side: "left" },
+    { x: 0, y: GAME_HEIGHT - 90, width: 130, height: 26, side: "left" },
+    { x: GAME_WIDTH - 210, y: GAME_HEIGHT - 160, width: 210, height: 34, side: "right" },
+    { x: GAME_WIDTH - 145, y: GAME_HEIGHT - 100, width: 145, height: 26, side: "right" },
+    { x: 355, y: GAME_HEIGHT - 105, width: 240, height: 28, side: "center" }
+  );
+
+  // Seabed rocks & boulders
+  for (let i = 0; i < 11; i++) {
+    rocks.push({
+      x: 45 + i * 88 + randomRange(-20, 20),
+      y: GAME_HEIGHT - randomRange(22, 34),
+      rx: randomRange(18, 38),
+      ry: randomRange(12, 24),
+      color: i % 2 === 0 ? "#1b3347" : "#244157",
+      highlight: "rgba(110, 195, 230, 0.18)",
+    });
+  }
+
+  // Glowing crystal formations
+  const crystalColors = ["#5ef2ff", "#7b61ff", "#38ef7d", "#48dbfb"];
+  const crystalSpots = [
+    { x: 95, y: GAME_HEIGHT - 145 },
+    { x: 155, y: GAME_HEIGHT - 32 },
+    { x: 430, y: GAME_HEIGHT - 105 },
+    { x: 545, y: GAME_HEIGHT - 105 },
+    { x: GAME_WIDTH - 125, y: GAME_HEIGHT - 160 },
+    { x: GAME_WIDTH - 80, y: GAME_HEIGHT - 30 },
+  ];
+  for (let i = 0; i < crystalSpots.length; i++) {
+    crystalFormations.push({
+      x: crystalSpots[i].x,
+      y: crystalSpots[i].y,
+      color: crystalColors[i % crystalColors.length],
+      shards: 3 + (i % 2),
+      scale: randomRange(0.85, 1.25),
+      phase: randomRange(0, Math.PI * 2),
+    });
+  }
+
+  // Swaying sea plants / kelp strands
+  for (let i = 0; i < 18; i++) {
+    kelpStrands.push({
+      x: randomRange(25, GAME_WIDTH - 25),
+      baseY: GAME_HEIGHT - randomRange(24, 42),
+      segments: Math.floor(randomRange(6, 11)),
+      segmentLength: randomRange(14, 21),
+      swayOffset: randomRange(0, Math.PI * 2),
+      color: i % 3 === 0 ? "#137a63" : i % 3 === 1 ? "#1a936f" : "#22b573",
+      width: randomRange(4.5, 7),
+    });
+  }
+
+  // Glowing foreground coral formations
+  const coralPalette = ["#ff6b6b", "#ff9f43", "#f368e0", "#48dbfb", "#ff7f50"];
+  for (let i = 0; i < 11; i++) {
     coralFormations.push({
-      x: 60 + i * 94 + randomRange(-18, 18),
-      y: GAME_HEIGHT - randomRange(24, 38),
+      x: 50 + i * 86 + randomRange(-15, 15),
+      y: GAME_HEIGHT - randomRange(24, 36),
       radius: randomRange(20, 36),
       type: i % 3, // 0: dome/brain, 1: branching, 2: tube/bellows
       color: coralPalette[i % coralPalette.length],
@@ -104,20 +153,21 @@ function initEnvironment() {
   }
 
   // Rising bubbles
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 34; i++) {
     bubbles.push(createBubble(true));
   }
 
-  // Drifting plankton particles
-  for (let i = 0; i < 45; i++) {
+  // Drifting bioluminescent particles / plankton
+  for (let i = 0; i < 60; i++) {
     plankton.push({
       x: randomRange(0, GAME_WIDTH),
-      y: randomRange(0, GAME_HEIGHT - 40),
-      size: randomRange(1, 2.5),
-      speedX: randomRange(-8, 12),
-      speedY: randomRange(-4, 4),
-      alpha: randomRange(0.2, 0.55),
+      y: randomRange(0, GAME_HEIGHT - 36),
+      size: randomRange(1.1, 2.8),
+      speedX: randomRange(-8, 14),
+      speedY: randomRange(-5, 5),
+      alpha: randomRange(0.25, 0.75),
       phase: randomRange(0, Math.PI * 2),
+      tint: i % 3 === 0 ? "130, 250, 255" : i % 3 === 1 ? "255, 180, 235" : "180, 255, 210",
     });
   }
 }
@@ -204,6 +254,25 @@ function render() {
     ctx.fill();
   }
 
+  // 3b. Mid-ground terraced reef shelves
+  for (const shelf of reefShelves) {
+    const shelfGrad = ctx.createLinearGradient(shelf.x, shelf.y, shelf.x, shelf.y + shelf.height);
+    shelfGrad.addColorStop(0, "#1c4b68");
+    shelfGrad.addColorStop(1, "#0b263b");
+    ctx.fillStyle = shelfGrad;
+    ctx.beginPath();
+    ctx.roundRect(shelf.x - 8, shelf.y, shelf.width + 16, shelf.height, 12);
+    ctx.fill();
+
+    // Subtle rim light on top of shelf
+    ctx.strokeStyle = "rgba(135, 225, 255, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(shelf.x, shelf.y + 1);
+    ctx.lineTo(shelf.x + shelf.width, shelf.y + 1);
+    ctx.stroke();
+  }
+
   // 4. Sandy seabed
   const sandGrad = ctx.createLinearGradient(0, GAME_HEIGHT - 60, 0, GAME_HEIGHT);
   sandGrad.addColorStop(0, "#c2a878");
@@ -220,10 +289,46 @@ function render() {
   ctx.closePath();
   ctx.fill();
 
-  // 5. Swaying kelp strands
+  // 4b. Seabed rocks
+  for (const rock of rocks) {
+    ctx.fillStyle = rock.color;
+    ctx.beginPath();
+    ctx.ellipse(rock.x, rock.y, rock.rx, rock.ry, 0, Math.PI, 0);
+    ctx.fill();
+
+    ctx.strokeStyle = rock.highlight;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(rock.x, rock.y, rock.rx - 2, rock.ry - 2, 0, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  }
+
+  // 4c. Glowing crystal formations
+  for (const crystal of crystalFormations) {
+    const pulse = 10 + Math.sin(game.time * 2.6 + crystal.phase) * 6;
+    ctx.save();
+    ctx.shadowColor = crystal.color;
+    ctx.shadowBlur = pulse;
+    ctx.fillStyle = crystal.color;
+
+    for (let s = 0; s < crystal.shards; s++) {
+      const offset = (s - (crystal.shards - 1) / 2) * 10 * crystal.scale;
+      const height = (22 + (s % 2) * 12) * crystal.scale;
+      const tilt = (s - (crystal.shards - 1) / 2) * 4;
+      ctx.beginPath();
+      ctx.moveTo(crystal.x + offset - 5 * crystal.scale, crystal.y);
+      ctx.lineTo(crystal.x + offset + tilt, crystal.y - height);
+      ctx.lineTo(crystal.x + offset + 5 * crystal.scale, crystal.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 5. Swaying sea plants / kelp strands
   for (const kelp of kelpStrands) {
     ctx.strokeStyle = kelp.color;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = kelp.width;
     ctx.lineCap = "round";
     ctx.beginPath();
     let kx = kelp.x;
@@ -279,23 +384,30 @@ function render() {
     ctx.restore();
   }
 
-  // 7. Drifting plankton
+  // 7. Drifting bioluminescent particles
   for (const p of plankton) {
-    ctx.fillStyle = `rgba(190, 248, 255, ${p.alpha})`;
+    const pulseAlpha = p.alpha * (0.65 + 0.35 * Math.sin(game.time * 2.5 + p.phase));
+    ctx.fillStyle = `rgba(${p.tint}, ${pulseAlpha})`;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 8. Rising bubbles
+  // 8. Rising bubbles with specular highlight
   for (const b of bubbles) {
     ctx.strokeStyle = `rgba(210, 245, 255, ${b.alpha})`;
-    ctx.fillStyle = `rgba(210, 245, 255, ${b.alpha * 0.25})`;
+    ctx.fillStyle = `rgba(210, 245, 255, ${b.alpha * 0.22})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Specular highlight
+    ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.75})`;
+    ctx.beginPath();
+    ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.3, Math.max(0.8, b.radius * 0.22), 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // 9. Minimal HUD (shown during active gameplay)
