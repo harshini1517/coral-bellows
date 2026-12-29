@@ -70,6 +70,7 @@ const bellowsNetwork = {
   nodeA: { x: 250, y: GAME_HEIGHT - 210, pressure: 35, maxPressure: 100, label: "NODE A" },
   nodeB: { x: GAME_WIDTH - 250, y: GAME_HEIGHT - 210, pressure: 35, maxPressure: 100, label: "NODE B" },
   airflowDirection: 0, // 1: A -> B, -1: B -> A, 0: balanced
+  valveBias: 0, // -1: route to A, 0: balanced, 1: route to B
   flowSpeed: 0,
   active: false,
   flowOffset: 0,
@@ -77,8 +78,8 @@ const bellowsNetwork = {
 
 // Two Linked Forge Hearths
 const forgeHearths = {
-  hearthA: { x: 250, y: GAME_HEIGHT - 115, temperature: 42, maxTemp: 100, label: "HEARTH A" },
-  hearthB: { x: GAME_WIDTH - 250, y: GAME_HEIGHT - 115, temperature: 42, maxTemp: 100, label: "HEARTH B" },
+  hearthA: { x: 250, y: GAME_HEIGHT - 115, temperature: 55, maxTemp: 100, label: "HEARTH A", overheated: false, cold: false },
+  hearthB: { x: GAME_WIDTH - 250, y: GAME_HEIGHT - 115, temperature: 55, maxTemp: 100, label: "HEARTH B", overheated: false, cold: false },
 };
 const plankton = [];
 
@@ -353,16 +354,16 @@ function update(dt) {
       }
     }
 
-    // Update Two-Node Bellows Network (airflow transfer & activation status)
-    const { nodeA, nodeB } = bellowsNetwork;
-    const diff = nodeA.pressure - nodeB.pressure;
+    // Update Two-Node Bellows Network (airflow transfer & valve bias)
+    const { nodeA, nodeB, valveBias } = bellowsNetwork;
+    const diff = nodeA.pressure - nodeB.pressure + valveBias * 35;
     if (Math.abs(diff) > 1.5) {
-      const transfer = Math.sign(diff) * Math.min(Math.abs(diff) * 0.5, 18) * dt;
-      nodeA.pressure -= transfer;
-      nodeB.pressure += transfer;
+      const transfer = Math.sign(diff) * Math.min(Math.abs(diff) * 0.5, 22) * dt;
+      nodeA.pressure = Math.max(0, Math.min(nodeA.maxPressure, nodeA.pressure - transfer));
+      nodeB.pressure = Math.max(0, Math.min(nodeB.maxPressure, nodeB.pressure + transfer));
       bellowsNetwork.airflowDirection = diff > 0 ? 1 : -1;
       bellowsNetwork.flowSpeed = Math.min(1, Math.abs(diff) / 40);
-      bellowsNetwork.flowOffset = (bellowsNetwork.flowOffset + dt * 90 * bellowsNetwork.airflowDirection) % 40;
+      bellowsNetwork.flowOffset = (bellowsNetwork.flowOffset + dt * 95 * bellowsNetwork.airflowDirection) % 40;
     } else {
       bellowsNetwork.airflowDirection = 0;
       bellowsNetwork.flowSpeed = 0;
@@ -373,12 +374,25 @@ function update(dt) {
     nodeB.pressure = Math.max(0, nodeB.pressure - 2.2 * dt);
     bellowsNetwork.active = nodeA.pressure >= 55 && nodeB.pressure >= 55;
 
-    // Update Linked Forge Hearths (airflow from nodes affects temperature)
+    // Update Linked Forge Hearths (increase, decrease, overheating & cooling logic)
     const { hearthA, hearthB } = forgeHearths;
-    const heatA = (nodeA.pressure / nodeA.maxPressure) * 14 - 3.5 + (bellowsNetwork.airflowDirection === -1 ? 4 : 0);
-    const heatB = (nodeB.pressure / nodeB.maxPressure) * 14 - 3.5 + (bellowsNetwork.airflowDirection === 1 ? 4 : 0);
+    const biasA = valveBias === -1 ? 6 : valveBias === 1 ? -4 : 0;
+    const biasB = valveBias === 1 ? 6 : valveBias === -1 ? -4 : 0;
+    const heatA = (nodeA.pressure / nodeA.maxPressure) * 14 - 4.2 + biasA;
+    const heatB = (nodeB.pressure / nodeB.maxPressure) * 14 - 4.2 + biasB;
+
     hearthA.temperature = Math.max(20, Math.min(hearthA.maxTemp, hearthA.temperature + heatA * dt));
     hearthB.temperature = Math.max(20, Math.min(hearthB.maxTemp, hearthB.temperature + heatB * dt));
+
+    for (const hearth of [hearthA, hearthB]) {
+      hearth.overheated = hearth.temperature >= 90;
+      hearth.cold = hearth.temperature <= 30;
+      if (hearth.overheated) {
+        game.bellowsEnergy = Math.max(0, game.bellowsEnergy - 8 * dt);
+      } else if (!hearth.cold && hearth.temperature >= 55 && hearth.temperature <= 85) {
+        game.score += 2 * dt;
+      }
+    }
 
     // Update bellows pulses
     for (let i = bellowsPulses.length - 1; i >= 0; i--) {
@@ -715,13 +729,15 @@ function render() {
 
     ctx.fillStyle = "rgba(180, 232, 255, 0.8)";
     ctx.font = "14px 'Segoe UI', sans-serif";
-    ctx.fillText(`Score: ${game.score}  |  Press ESC for Menu`, 24, 60);
+    ctx.fillText(`Score: ${Math.floor(game.score)}  |  Press ESC for Menu`, 24, 60);
 
     const netStatus = bellowsNetwork.active ? "ACTIVE" : "STANDBY";
     const statusColor = bellowsNetwork.active ? "#38ef7d" : "#ff9f43";
     ctx.fillStyle = statusColor;
     ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    ctx.fillText(`Network: ${netStatus}`, 24, 82);
+    const biasText =
+      bellowsNetwork.valveBias === -1 ? "Route: A (1)" : bellowsNetwork.valveBias === 1 ? "Route: B (2)" : "Route: Balanced (3)";
+    ctx.fillText(`Network: ${netStatus}  |  ${biasText}`, 24, 82);
   }
 }
 
@@ -818,11 +834,12 @@ function drawForgeHearths() {
     ctx.roundRect(gx + 1.5, gy + gh - fillH + 1.5, 7, Math.max(2, fillH - 3), 3);
     ctx.fill();
 
-    // Hearth label & temperature readout
-    ctx.fillStyle = "#e6f7ff";
+    // Hearth label & temperature readout + overheat/cold status
+    ctx.fillStyle = hearth.overheated ? "#ff4d4d" : hearth.cold ? "#48dbfb" : "#e6f7ff";
     ctx.font = "bold 10px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${hearth.label}: ${Math.round(hearth.temperature)}°C`, hearth.x, hearth.y + 24);
+    const stateTag = hearth.overheated ? " [OVERHEAT!]" : hearth.cold ? " [COLD]" : "";
+    ctx.fillText(`${hearth.label}: ${Math.round(hearth.temperature)}°C${stateTag}`, hearth.x, hearth.y + 24);
   }
   ctx.textAlign = "left";
   ctx.restore();
@@ -1023,6 +1040,11 @@ window.addEventListener("keydown", (e) => {
       }
     }
   }
+  if (game.state === "playing") {
+    if (e.code === "Digit1" || e.code === "KeyQ") bellowsNetwork.valveBias = -1;
+    if (e.code === "Digit2" || e.code === "KeyR") bellowsNetwork.valveBias = 1;
+    if (e.code === "Digit3" || e.code === "KeyB") bellowsNetwork.valveBias = 0;
+  }
 });
 
 window.addEventListener("keyup", (e) => {
@@ -1073,6 +1095,16 @@ function compressBladder(bladder) {
 }
 
 function activateBellowsAt(targetX, targetY) {
+  // Check if clicking Node A or Node B to route airflow
+  if (Math.hypot(targetX - bellowsNetwork.nodeA.x, targetY - bellowsNetwork.nodeA.y) <= 28) {
+    bellowsNetwork.valveBias = -1;
+    return;
+  }
+  if (Math.hypot(targetX - bellowsNetwork.nodeB.x, targetY - bellowsNetwork.nodeB.y) <= 28) {
+    bellowsNetwork.valveBias = 1;
+    return;
+  }
+
   // Check if clicking an air bladder directly
   for (const bladder of airBladders) {
     const dist = Math.hypot(targetX - bladder.x, targetY - (bladder.y - 12));
