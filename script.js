@@ -74,6 +74,12 @@ const bellowsNetwork = {
   active: false,
   flowOffset: 0,
 };
+
+// Two Linked Forge Hearths
+const forgeHearths = {
+  hearthA: { x: 250, y: GAME_HEIGHT - 115, temperature: 42, maxTemp: 100, label: "HEARTH A" },
+  hearthB: { x: GAME_WIDTH - 250, y: GAME_HEIGHT - 115, temperature: 42, maxTemp: 100, label: "HEARTH B" },
+};
 const plankton = [];
 
 function randomRange(min, max) {
@@ -367,6 +373,13 @@ function update(dt) {
     nodeB.pressure = Math.max(0, nodeB.pressure - 2.2 * dt);
     bellowsNetwork.active = nodeA.pressure >= 55 && nodeB.pressure >= 55;
 
+    // Update Linked Forge Hearths (airflow from nodes affects temperature)
+    const { hearthA, hearthB } = forgeHearths;
+    const heatA = (nodeA.pressure / nodeA.maxPressure) * 14 - 3.5 + (bellowsNetwork.airflowDirection === -1 ? 4 : 0);
+    const heatB = (nodeB.pressure / nodeB.maxPressure) * 14 - 3.5 + (bellowsNetwork.airflowDirection === 1 ? 4 : 0);
+    hearthA.temperature = Math.max(20, Math.min(hearthA.maxTemp, hearthA.temperature + heatA * dt));
+    hearthB.temperature = Math.max(20, Math.min(hearthB.maxTemp, hearthB.temperature + heatB * dt));
+
     // Update bellows pulses
     for (let i = bellowsPulses.length - 1; i >= 0; i--) {
       const pulse = bellowsPulses[i];
@@ -601,8 +614,9 @@ function render() {
     ctx.fill();
   }
 
-  // 8a. Draw Two-Node Bellows Network (conduits, feeder tubes, nodes & airflow direction)
+  // 8a. Draw Two-Node Bellows Network & Linked Forge Hearths
   drawBellowsNetwork();
+  drawForgeHearths();
 
   // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
   for (const stream of airflowStreams) {
@@ -731,6 +745,87 @@ function showMainMenu() {
   mainMenu.classList.remove("hidden");
   instructionsModal.classList.add("hidden");
   aboutModal.classList.add("hidden");
+}
+
+function drawForgeHearths() {
+  const pairs = [
+    { hearth: forgeHearths.hearthA, node: bellowsNetwork.nodeA },
+    { hearth: forgeHearths.hearthB, node: bellowsNetwork.nodeB },
+  ];
+
+  ctx.save();
+  for (const { hearth, node } of pairs) {
+    // Link pipe from bellows node down to forge hearth
+    ctx.strokeStyle = "rgba(255, 160, 80, 0.45)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(node.x, node.y + 24);
+    ctx.lineTo(hearth.x, hearth.y - 10);
+    ctx.stroke();
+
+    // Stone forge hearth basin
+    ctx.fillStyle = "#1c2d3d";
+    ctx.strokeStyle = "#45637d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(hearth.x - 28, hearth.y - 8, 56, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing fire animation (scales with temperature)
+    const intensity = (hearth.temperature - 20) / (hearth.maxTemp - 20);
+    const flameH = 14 + intensity * 28 + Math.sin(game.time * 12 + hearth.x) * 4;
+    const flameW = 12 + intensity * 10;
+
+    ctx.save();
+    ctx.shadowColor = "#ff6b35";
+    ctx.shadowBlur = 12 + intensity * 20;
+
+    // Outer flame
+    ctx.fillStyle = `rgba(255, ${Math.round(110 - intensity * 40)}, 30, 0.9)`;
+    ctx.beginPath();
+    ctx.moveTo(hearth.x - flameW, hearth.y - 8);
+    ctx.quadraticCurveTo(hearth.x, hearth.y - 8 - flameH * 1.2, hearth.x + flameW, hearth.y - 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright core
+    ctx.fillStyle = "rgba(255, 235, 140, 0.95)";
+    ctx.beginPath();
+    ctx.moveTo(hearth.x - flameW * 0.5, hearth.y - 8);
+    ctx.quadraticCurveTo(hearth.x, hearth.y - 8 - flameH * 0.75, hearth.x + flameW * 0.5, hearth.y - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Separate temperature gauge next to hearth
+    const gx = hearth.x + 36;
+    const gy = hearth.y - 36;
+    const gh = 44;
+    const fillH = gh * (hearth.temperature / hearth.maxTemp);
+
+    ctx.fillStyle = "rgba(10, 25, 40, 0.85)";
+    ctx.strokeStyle = "rgba(180, 230, 255, 0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(gx, gy, 10, gh, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const tempColor = hearth.temperature > 75 ? "#ff4d4d" : hearth.temperature > 45 ? "#ff9f43" : "#48dbfb";
+    ctx.fillStyle = tempColor;
+    ctx.beginPath();
+    ctx.roundRect(gx + 1.5, gy + gh - fillH + 1.5, 7, Math.max(2, fillH - 3), 3);
+    ctx.fill();
+
+    // Hearth label & temperature readout
+    ctx.fillStyle = "#e6f7ff";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${hearth.label}: ${Math.round(hearth.temperature)}°C`, hearth.x, hearth.y + 24);
+  }
+  ctx.textAlign = "left";
+  ctx.restore();
 }
 
 function drawBellowsNetwork() {
