@@ -33,9 +33,13 @@ const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
 const closeAboutBtn = document.getElementById("closeAboutBtn");
 const victoryModal = document.getElementById("victoryModal");
 const failureModal = document.getElementById("failureModal");
+const victoryTitle = document.getElementById("victoryTitle");
+const victorySubtitle = document.getElementById("victorySubtitle");
 const victoryStats = document.getElementById("victoryStats");
+const failureSubtitle = document.getElementById("failureSubtitle");
 const failureReason = document.getElementById("failureReason");
 const continueBtn = document.getElementById("continueBtn");
+const playAgainBtn = document.getElementById("playAgainBtn");
 const retryBtn = document.getElementById("retryBtn");
 const victoryMenuBtn = document.getElementById("victoryMenuBtn");
 const failureMenuBtn = document.getElementById("failureMenuBtn");
@@ -889,12 +893,22 @@ function showMainMenu() {
 
 function triggerVictory() {
   game.state = "levelcomplete";
+  if (game.level === 1) {
+    victorySubtitle.textContent = "LEVEL 1 COMPLETE";
+    victoryTitle.textContent = "VICTORY!";
+    continueBtn.classList.remove("hidden");
+  } else {
+    victorySubtitle.textContent = "LEVEL 2 COMPLETE — ABYSS MASTERED";
+    victoryTitle.textContent = "ALL LEVELS CLEARED!";
+    continueBtn.classList.add("hidden");
+  }
   victoryStats.textContent = `Final Score: ${Math.floor(game.score)}  |  Time Left: ${Math.ceil(game.timeRemaining)}s`;
   victoryModal.classList.remove("hidden");
 }
 
 function triggerFailure(reason) {
   game.state = "gameover";
+  failureSubtitle.textContent = `LEVEL ${game.level} — REEF FORGE UNSTABLE`;
   failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
   failureModal.classList.remove("hidden");
 }
@@ -1400,7 +1414,11 @@ function startGame(level = 1) {
   initEnvironment();
   for (const n of bellowsNetwork.nodes) n.pressure = 40;
   bellowsNetwork.valveBias = 0;
-  for (const h of forgeHearths) h.temperature = 58;
+  for (const h of forgeHearths) {
+    h.temperature = 58;
+    h.overheated = false;
+    h.cold = false;
+  }
   player.x = GAME_WIDTH / 2;
   player.y = GAME_HEIGHT - 68;
   player.vx = 0;
@@ -1414,6 +1432,7 @@ function startGame(level = 1) {
 }
 
 continueBtn.addEventListener("click", () => startGame(2));
+playAgainBtn.addEventListener("click", () => startGame(game.level));
 retryBtn.addEventListener("click", () => startGame(game.level));
 victoryMenuBtn.addEventListener("click", showMainMenu);
 failureMenuBtn.addEventListener("click", showMainMenu);

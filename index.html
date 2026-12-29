@@ -54,11 +54,12 @@
     <!-- Victory Screen -->
     <section id="victoryModal" class="modal-overlay hidden" aria-label="Victory">
       <div class="modal-card">
-        <p class="menu-subtitle">FORGE SYNC COMPLETE</p>
-        <h2 class="victory-title">VICTORY!</h2>
-        <p id="victoryStats" class="modal-text">You maintained both hearths in harmony!</p>
+        <p id="victorySubtitle" class="menu-subtitle">FORGE SYNC COMPLETE</p>
+        <h2 id="victoryTitle" class="victory-title">VICTORY!</h2>
+        <p id="victoryStats" class="modal-text">You maintained all hearths in harmony!</p>
         <div class="menu-buttons">
-          <button id="continueBtn" class="menu-btn primary" type="button">Continue</button>
+          <button id="continueBtn" class="menu-btn primary" type="button">Continue to Level 2</button>
+          <button id="playAgainBtn" class="menu-btn" type="button">Play Again</button>
           <button id="victoryMenuBtn" class="menu-btn" type="button">Main Menu</button>
         </div>
       </div>
@@ -67,11 +68,11 @@
     <!-- Failure Screen -->
     <section id="failureModal" class="modal-overlay hidden" aria-label="Failure">
       <div class="modal-card">
-        <p class="menu-subtitle">REEF FORGE UNSTABLE</p>
+        <p id="failureSubtitle" class="menu-subtitle">REEF FORGE UNSTABLE</p>
         <h2 class="failure-title">LEVEL FAILED</h2>
-        <p id="failureReason" class="modal-text">Time expired before both hearths stabilized.</p>
+        <p id="failureReason" class="modal-text">Time expired before all hearths stabilized.</p>
         <div class="menu-buttons">
-          <button id="retryBtn" class="menu-btn primary" type="button">Retry</button>
+          <button id="retryBtn" class="menu-btn primary" type="button">Restart Level</button>
           <button id="failureMenuBtn" class="menu-btn" type="button">Main Menu</button>
         </div>
       </div>
