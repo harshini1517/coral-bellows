@@ -11,6 +11,7 @@ const GAME_HEIGHT = 540;
 // Game state & core variables
 const game = {
   state: "menu", // "menu" | "playing" | "paused" | "levelcomplete" | "gameover"
+  level: 1,
   score: 0,
   bellowsEnergy: 100,
   maxEnergy: 100,
@@ -70,6 +71,7 @@ const rocks = [];
 const crystalFormations = [];
 const kelpStrands = [];
 const coralFormations = [];
+const machinery = [];
 const airBladders = [];
 const airflowStreams = [];
 const bellowsPulses = [];
@@ -130,14 +132,26 @@ function initEnvironment() {
     });
   }
 
-  // Mid-ground terraced reef shelves
-  reefShelves.push(
-    { x: 0, y: GAME_HEIGHT - 145, width: 195, height: 32, side: "left" },
-    { x: 0, y: GAME_HEIGHT - 90, width: 130, height: 26, side: "left" },
-    { x: GAME_WIDTH - 210, y: GAME_HEIGHT - 160, width: 210, height: 34, side: "right" },
-    { x: GAME_WIDTH - 145, y: GAME_HEIGHT - 100, width: 145, height: 26, side: "right" },
-    { x: 355, y: GAME_HEIGHT - 105, width: 240, height: 28, side: "center" }
-  );
+  // Mid-ground terraced reef shelves (more complex multi-tier pathways in Level 2)
+  if (game.level === 2) {
+    reefShelves.push(
+      { x: 0, y: GAME_HEIGHT - 130, width: 175, height: 26, side: "left" },
+      { x: 60, y: GAME_HEIGHT - 235, width: 150, height: 24, side: "left" },
+      { x: 280, y: GAME_HEIGHT - 165, width: 160, height: 24, side: "center" },
+      { x: 520, y: GAME_HEIGHT - 165, width: 160, height: 24, side: "center" },
+      { x: 390, y: GAME_HEIGHT - 265, width: 180, height: 24, side: "center" },
+      { x: GAME_WIDTH - 190, y: GAME_HEIGHT - 130, width: 190, height: 26, side: "right" },
+      { x: GAME_WIDTH - 210, y: GAME_HEIGHT - 235, width: 150, height: 24, side: "right" }
+    );
+  } else {
+    reefShelves.push(
+      { x: 0, y: GAME_HEIGHT - 145, width: 195, height: 32, side: "left" },
+      { x: 0, y: GAME_HEIGHT - 90, width: 130, height: 26, side: "left" },
+      { x: GAME_WIDTH - 210, y: GAME_HEIGHT - 160, width: 210, height: 34, side: "right" },
+      { x: GAME_WIDTH - 145, y: GAME_HEIGHT - 100, width: 145, height: 26, side: "right" },
+      { x: 355, y: GAME_HEIGHT - 105, width: 240, height: 28, side: "center" }
+    );
+  }
 
   // Seabed rocks & boulders
   for (let i = 0; i < 11; i++) {
@@ -197,17 +211,28 @@ function initEnvironment() {
     });
   }
 
-  // Interactive air bladders / bellows
+  // Interactive air bladders / bellows & additional machinery
   airBladders.length = 0;
+  machinery.length = 0;
   airflowStreams.length = 0;
   bellowsPulses.length = 0;
-  const bladderSpots = [
-    { x: 115, y: GAME_HEIGHT - 145 },
-    { x: 290, y: GAME_HEIGHT - 36 },
-    { x: 480, y: GAME_HEIGHT - 105 },
-    { x: 675, y: GAME_HEIGHT - 36 },
-    { x: GAME_WIDTH - 105, y: GAME_HEIGHT - 160 },
-  ];
+  const bladderSpots =
+    game.level === 2
+      ? [
+          { x: 110, y: GAME_HEIGHT - 130 },
+          { x: 135, y: GAME_HEIGHT - 235 },
+          { x: 360, y: GAME_HEIGHT - 165 },
+          { x: 600, y: GAME_HEIGHT - 165 },
+          { x: GAME_WIDTH - 135, y: GAME_HEIGHT - 235 },
+          { x: GAME_WIDTH - 100, y: GAME_HEIGHT - 130 },
+        ]
+      : [
+          { x: 115, y: GAME_HEIGHT - 145 },
+          { x: 290, y: GAME_HEIGHT - 36 },
+          { x: 480, y: GAME_HEIGHT - 105 },
+          { x: 675, y: GAME_HEIGHT - 36 },
+          { x: GAME_WIDTH - 105, y: GAME_HEIGHT - 160 },
+        ];
   for (const spot of bladderSpots) {
     airBladders.push({
       x: spot.x,
@@ -220,6 +245,14 @@ function initEnvironment() {
       hovered: false,
       inRange: false,
     });
+  }
+
+  if (game.level === 2) {
+    machinery.push(
+      { x: 215, y: GAME_HEIGHT - 185, radius: 16, speed: 2.4 },
+      { x: 480, y: GAME_HEIGHT - 265, radius: 20, speed: -3.0 },
+      { x: GAME_WIDTH - 215, y: GAME_HEIGHT - 185, radius: 16, speed: 2.4 }
+    );
   }
 
   // Rising bubbles
@@ -462,11 +495,17 @@ function update(dt) {
 
 // Render underwater reef environment
 function render() {
-  // 1. Ocean water gradient
+  // 1. Ocean water gradient (Level 2 uses deep abyssal violet-indigo)
   const waterGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-  waterGrad.addColorStop(0, "#0e5a7d");
-  waterGrad.addColorStop(0.45, "#083a59");
-  waterGrad.addColorStop(1, "#041c30");
+  if (game.level === 2) {
+    waterGrad.addColorStop(0, "#122c4f");
+    waterGrad.addColorStop(0.5, "#0d1b38");
+    waterGrad.addColorStop(1, "#050a18");
+  } else {
+    waterGrad.addColorStop(0, "#0e5a7d");
+    waterGrad.addColorStop(0.45, "#083a59");
+    waterGrad.addColorStop(1, "#041c30");
+  }
   ctx.fillStyle = waterGrad;
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
@@ -658,8 +697,9 @@ function render() {
     ctx.fill();
   }
 
-  // 8a. Draw Two-Node Bellows Network & Linked Forge Hearths
+  // 8a. Draw Two-Node Bellows Network, Machinery & Linked Forge Hearths
   drawBellowsNetwork();
+  drawMachinery();
   drawForgeHearths();
 
   // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
@@ -791,6 +831,31 @@ function triggerFailure(reason) {
   game.state = "gameover";
   failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
   failureModal.classList.remove("hidden");
+}
+
+function drawMachinery() {
+  for (const m of machinery) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(game.time * m.speed);
+    ctx.strokeStyle = "#7df9ff";
+    ctx.fillStyle = "#183b56";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Turbine blades
+    for (let b = 0; b < 4; b++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(m.radius - 3, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 function drawForgeHearths() {
@@ -1122,12 +1187,14 @@ function drawHUD() {
   ctx.restore();
 }
 
-function startGame() {
+function startGame(level = 1) {
   game.state = "playing";
-  game.score = 0;
+  game.level = level;
+  game.score = level === 1 ? 0 : game.score;
   game.bellowsEnergy = game.maxEnergy;
   game.levelProgress = 0;
-  game.timeRemaining = 60;
+  game.timeRemaining = level === 2 ? 45 : 60;
+  initEnvironment();
   bellowsNetwork.nodeA.pressure = 35;
   bellowsNetwork.nodeB.pressure = 35;
   bellowsNetwork.valveBias = 0;
@@ -1145,8 +1212,8 @@ function startGame() {
   failureModal.classList.add("hidden");
 }
 
-continueBtn.addEventListener("click", startGame);
-retryBtn.addEventListener("click", startGame);
+continueBtn.addEventListener("click", () => startGame(2));
+retryBtn.addEventListener("click", () => startGame(game.level));
 victoryMenuBtn.addEventListener("click", showMainMenu);
 failureMenuBtn.addEventListener("click", showMainMenu);
 
