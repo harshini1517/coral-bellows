@@ -61,6 +61,7 @@ const crystalFormations = [];
 const kelpStrands = [];
 const coralFormations = [];
 const airBladders = [];
+const airflowStreams = [];
 const bellowsPulses = [];
 const bubbles = [];
 const plankton = [];
@@ -171,6 +172,7 @@ function initEnvironment() {
 
   // Interactive air bladders / bellows
   airBladders.length = 0;
+  airflowStreams.length = 0;
   bellowsPulses.length = 0;
   const bladderSpots = [
     { x: 115, y: GAME_HEIGHT - 145 },
@@ -184,9 +186,12 @@ function initEnvironment() {
       x: spot.x,
       y: spot.y,
       radius: 18,
-      inflation: 1,
-      cooldown: 0,
+      scaleX: 1,
+      scaleY: 1,
+      pressure: 100,
+      maxPressure: 100,
       hovered: false,
+      inRange: false,
     });
   }
 
@@ -298,15 +303,38 @@ function update(dt) {
     updatePlayer(dt);
     game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 12 * dt);
 
-    // Update air bladders
+    // Update air bladders (pressure recharge, squash/stretch, hover & player range)
     for (const bladder of airBladders) {
-      const dx = input.mouseX - bladder.x;
-      const dy = input.mouseY - (bladder.y - 12);
-      bladder.hovered = Math.hypot(dx, dy) <= bladder.radius + 14;
-      if (bladder.cooldown > 0) {
-        bladder.cooldown = Math.max(0, bladder.cooldown - dt);
+      const mouseDist = Math.hypot(input.mouseX - bladder.x, input.mouseY - (bladder.y - 12));
+      bladder.hovered = mouseDist <= bladder.radius + 16;
+
+      const playerDist = Math.hypot(player.x - bladder.x, player.y - (bladder.y - 12));
+      bladder.inRange = playerDist <= 68;
+
+      if (bladder.pressure < bladder.maxPressure) {
+        bladder.pressure = Math.min(bladder.maxPressure, bladder.pressure + 32 * dt);
       }
-      bladder.inflation += (1 - bladder.inflation) * Math.min(1, dt * 6);
+      bladder.scaleX += (1 - bladder.scaleX) * Math.min(1, dt * 8);
+      bladder.scaleY += (1 - bladder.scaleY) * Math.min(1, dt * 8);
+    }
+
+    // Update airflow streams & apply upward lift to explorer
+    for (let i = airflowStreams.length - 1; i >= 0; i--) {
+      const stream = airflowStreams[i];
+      stream.life -= dt;
+      if (stream.life <= 0) {
+        airflowStreams.splice(i, 1);
+        continue;
+      }
+
+      // Lift player if inside airflow column
+      if (
+        Math.abs(player.x - stream.x) < stream.width * 0.6 &&
+        player.y <= stream.y &&
+        player.y >= stream.y - stream.height
+      ) {
+        player.vy -= 360 * dt;
+      }
     }
 
     // Update bellows pulses
@@ -543,20 +571,75 @@ function render() {
     ctx.fill();
   }
 
-  // 8b. Draw air bladders, bellows pulses & explorer during gameplay
+  // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
+  for (const stream of airflowStreams) {
+    const alpha = Math.max(0, stream.life / stream.maxLife);
+    const grad = ctx.createLinearGradient(stream.x, stream.y, stream.x, stream.y - stream.height);
+    grad.addColorStop(0, `rgba(125, 249, 255, ${alpha * 0.35})`);
+    grad.addColorStop(1, "rgba(125, 249, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(stream.x - stream.width / 2, stream.y - stream.height, stream.width, stream.height);
+
+    // Animated current lines
+    ctx.strokeStyle = `rgba(210, 252, 255, ${alpha * 0.7})`;
+    ctx.lineWidth = 2;
+    for (let l = -1; l <= 1; l++) {
+      const lx = stream.x + l * 10;
+      const offset = ((game.time * 180 + l * 35) % stream.height);
+      ctx.beginPath();
+      ctx.moveTo(lx, stream.y - offset);
+      ctx.lineTo(lx, stream.y - Math.min(stream.height, offset + 22));
+      ctx.stroke();
+    }
+  }
+
   for (const bladder of airBladders) {
-    const r = bladder.radius * bladder.inflation;
+    const ready = bladder.pressure >= 40;
+    const activeHighlight = bladder.hovered || (game.state === "playing" && bladder.inRange);
     ctx.save();
-    ctx.shadowColor = bladder.hovered ? "#7df9ff" : "#38ef7d";
-    ctx.shadowBlur = bladder.hovered ? 18 : 10;
-    ctx.fillStyle = bladder.cooldown > 0 ? "rgba(56, 239, 125, 0.45)" : "#38ef7d";
+    ctx.translate(bladder.x, bladder.y);
+    ctx.scale(bladder.scaleX, bladder.scaleY);
+
+    ctx.shadowColor = activeHighlight ? "#7df9ff" : ready ? "#38ef7d" : "#26735a";
+    ctx.shadowBlur = activeHighlight ? 20 : 10;
+    ctx.fillStyle = ready ? "#38ef7d" : "rgba(56, 239, 125, 0.4)";
     ctx.beginPath();
-    ctx.ellipse(bladder.x, bladder.y - r * 0.7, r * 0.85, r, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -bladder.radius * 0.7, bladder.radius * 0.85, bladder.radius, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(220, 255, 240, 0.8)";
+    ctx.strokeStyle = "rgba(220, 255, 240, 0.85)";
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.restore();
+
+    // Pressure indicator arc around bladder
+    const pct = bladder.pressure / bladder.maxPressure;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(bladder.x, bladder.y - bladder.radius * 0.7, bladder.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = ready ? "#7df9ff" : "#ff9f43";
+    ctx.beginPath();
+    ctx.arc(
+      bladder.x,
+      bladder.y - bladder.radius * 0.7,
+      bladder.radius + 7,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * pct
+    );
+    ctx.stroke();
+
+    // Prompt when player is in range or hovering
+    if (game.state === "playing" && activeHighlight && ready) {
+      ctx.fillStyle = "rgba(230, 250, 255, 0.9)";
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SPACE / CLICK", bladder.x, bladder.y - bladder.radius * 2 - 6);
+      ctx.textAlign = "left";
+    }
     ctx.restore();
   }
 
@@ -727,6 +810,14 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && game.state === "playing") {
     showMainMenu();
   }
+  if ((e.code === "Space" || e.code === "KeyE") && game.state === "playing") {
+    e.preventDefault();
+    for (const bladder of airBladders) {
+      if (bladder.inRange && compressBladder(bladder)) {
+        break;
+      }
+    }
+  }
 });
 
 window.addEventListener("keyup", (e) => {
@@ -739,28 +830,45 @@ canvas.addEventListener("mousemove", (e) => {
   input.mouseY = ((e.clientY - rect.top) / rect.height) * GAME_HEIGHT;
 });
 
+function compressBladder(bladder) {
+  if (bladder.pressure < 40) return false;
+
+  bladder.pressure = 0;
+  bladder.scaleX = 1.4;
+  bladder.scaleY = 0.55;
+  game.score += 10;
+  game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 20);
+
+  airflowStreams.push({
+    x: bladder.x,
+    y: bladder.y - 14,
+    width: 38,
+    height: 180,
+    life: 1.6,
+    maxLife: 1.6,
+  });
+
+  for (let i = 0; i < 6; i++) {
+    bubbles.push({
+      x: bladder.x + randomRange(-10, 10),
+      y: bladder.y - 16,
+      radius: randomRange(3, 7),
+      speedY: randomRange(75, 125),
+      wobbleAmp: randomRange(8, 18),
+      wobbleFreq: randomRange(2, 4),
+      phase: randomRange(0, Math.PI * 2),
+      alpha: 0.8,
+    });
+  }
+  return true;
+}
+
 function activateBellowsAt(targetX, targetY) {
   // Check if clicking an air bladder directly
   for (const bladder of airBladders) {
     const dist = Math.hypot(targetX - bladder.x, targetY - (bladder.y - 12));
-    if (dist <= bladder.radius + 16 && bladder.cooldown <= 0) {
-      bladder.inflation = 0.55;
-      bladder.cooldown = 0.8;
-      game.score += 10;
-      game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 20);
-
-      for (let i = 0; i < 5; i++) {
-        bubbles.push({
-          x: bladder.x + randomRange(-8, 8),
-          y: bladder.y - 16,
-          radius: randomRange(3, 7),
-          speedY: randomRange(55, 95),
-          wobbleAmp: randomRange(8, 18),
-          wobbleFreq: randomRange(2, 4),
-          phase: randomRange(0, Math.PI * 2),
-          alpha: 0.75,
-        });
-      }
+    if (dist <= bladder.radius + 16) {
+      compressBladder(bladder);
       return;
     }
   }
