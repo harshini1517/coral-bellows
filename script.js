@@ -1306,7 +1306,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 15px 'Segoe UI', sans-serif";
-  ctx.fillText("CORAL BELLOWS", 26, 33);
+  ctx.fillText(game.level === 2 ? "CORAL BELLOWS — LVL 2" : "CORAL BELLOWS — LVL 1", 26, 33);
 
   ctx.fillStyle = "#9ef0ff";
   ctx.font = "bold 13px 'Segoe UI', sans-serif";
@@ -1359,9 +1359,10 @@ function drawHUD() {
   const tA = Math.round(forgeHearths[0].temperature);
   const tC = Math.round(forgeHearths[1].temperature);
   const tB = Math.round(forgeHearths[2].temperature);
+  const targetRange = game.level === 2 ? "60-80°C" : "55-85°C";
   ctx.fillStyle = "#e6f7ff";
   ctx.font = "bold 12px 'Segoe UI', sans-serif";
-  ctx.fillText(`Hearths: A ${tA}°C | C ${tC}°C | B ${tB}°C (55-85°C)`, rx, 32);
+  ctx.fillText(`Hearths: A ${tA}°C | C ${tC}°C | B ${tB}°C (${targetRange})`, rx, 32);
 
   const playerState = player.isMoving ? "SWIMMING" : "IDLE";
   ctx.fillStyle = "#9ef0ff";
