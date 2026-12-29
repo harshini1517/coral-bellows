@@ -29,6 +29,21 @@ const aboutBtn = document.getElementById("aboutBtn");
 const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
 const closeAboutBtn = document.getElementById("closeAboutBtn");
 
+// Player (Underwater Explorer) state
+const player = {
+  x: GAME_WIDTH / 2,
+  y: GAME_HEIGHT - 68,
+  vx: 0,
+  vy: 0,
+  radius: 18,
+  speed: 220,
+  facing: 1, // 1 = right, -1 = left
+  walkCycle: 0,
+  bobPhase: 0,
+  isMoving: false,
+  onGround: true,
+};
+
 // Input state
 const input = {
   keys: new Set(),
@@ -185,9 +200,80 @@ function createBubble(randomY = false) {
   };
 }
 
+// Update player movement, animations, and collision boundaries
+function updatePlayer(dt) {
+  let moveX = 0;
+  let moveY = 0;
+
+  if (input.keys.has("ArrowLeft") || input.keys.has("KeyA")) moveX -= 1;
+  if (input.keys.has("ArrowRight") || input.keys.has("KeyD")) moveX += 1;
+  if (input.keys.has("ArrowUp") || input.keys.has("KeyW")) moveY -= 1;
+  if (input.keys.has("ArrowDown") || input.keys.has("KeyS")) moveY += 1;
+
+  // Normalize diagonal movement
+  if (moveX !== 0 && moveY !== 0) {
+    const inv = 1 / Math.SQRT2;
+    moveX *= inv;
+    moveY *= inv;
+  }
+
+  player.isMoving = moveX !== 0 || moveY !== 0;
+
+  if (moveX !== 0) {
+    player.facing = moveX > 0 ? 1 : -1;
+  }
+
+  // Smooth underwater acceleration/damping
+  const targetVx = moveX * player.speed;
+  const targetVy = moveY * player.speed;
+  const accel = Math.min(1, dt * 10);
+  player.vx += (targetVx - player.vx) * accel;
+  player.vy += (targetVy - player.vy) * accel;
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Collision boundaries (canvas edges & sandy seabed)
+  const minX = 28;
+  const maxX = GAME_WIDTH - 28;
+  const minY = 48;
+  const seabedY = GAME_HEIGHT - 58 + Math.sin(player.x * 0.015) * 8;
+
+  if (player.x < minX) {
+    player.x = minX;
+    player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    player.vx = 0;
+  }
+
+  if (player.y < minY) {
+    player.y = minY;
+    player.vy = 0;
+  } else if (player.y >= seabedY) {
+    player.y = seabedY;
+    player.vy = 0;
+    player.onGround = true;
+  } else {
+    player.onGround = false;
+  }
+
+  // Character animation timers
+  player.bobPhase += dt * 3;
+  if (player.isMoving) {
+    player.walkCycle += dt * 9;
+  } else {
+    player.walkCycle *= 0.85;
+  }
+}
+
 // Update environment & game state
 function update(dt) {
   game.time += dt;
+
+  if (game.state === "playing") {
+    updatePlayer(dt);
+  }
 
   // Update bubbles
   for (let i = 0; i < bubbles.length; i++) {
@@ -410,6 +496,11 @@ function render() {
     ctx.fill();
   }
 
+  // 8b. Draw underwater explorer character during gameplay
+  if (game.state === "playing") {
+    drawPlayer();
+  }
+
   // 9. Minimal HUD (shown during active gameplay)
   if (game.state === "playing") {
     ctx.fillStyle = "rgba(230, 247, 255, 0.9)";
@@ -444,10 +535,96 @@ function showMainMenu() {
   aboutModal.classList.add("hidden");
 }
 
+function drawPlayer() {
+  const bobY = player.isMoving ? Math.sin(player.walkCycle * 2) * 2 : Math.sin(player.bobPhase) * 3;
+  const legSwing = player.isMoving ? Math.sin(player.walkCycle) * 8 : 0;
+  const armSwing = player.isMoving ? Math.sin(player.walkCycle + Math.PI) * 7 : Math.sin(player.bobPhase) * 2;
+
+  ctx.save();
+  ctx.translate(player.x, player.y + bobY);
+  ctx.scale(player.facing, 1);
+
+  // Soft underwater glow around explorer
+  ctx.shadowColor = "rgba(94, 242, 255, 0.35)";
+  ctx.shadowBlur = 14;
+
+  // Oxygen tank on back
+  ctx.fillStyle = "#cfd8dc";
+  ctx.strokeStyle = "#546e7a";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-16, -12, 9, 22, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Back leg
+  ctx.strokeStyle = "#1e3c52";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-3, 12);
+  ctx.lineTo(-4 - legSwing * 0.6, 25);
+  ctx.stroke();
+
+  // Front leg
+  ctx.strokeStyle = "#2b5470";
+  ctx.beginPath();
+  ctx.moveTo(3, 12);
+  ctx.lineTo(4 + legSwing * 0.6, 25);
+  ctx.stroke();
+
+  // Diving suit torso
+  ctx.fillStyle = "#ff8c42";
+  ctx.beginPath();
+  ctx.roundRect(-10, -10, 20, 24, 7);
+  ctx.fill();
+
+  // Suit chest light
+  ctx.fillStyle = "#5ef2ff";
+  ctx.beginPath();
+  ctx.arc(4, 0, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Articulated arm
+  ctx.strokeStyle = "#ffb36b";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(2, -4);
+  ctx.lineTo(8 + armSwing * 0.5, 8);
+  ctx.stroke();
+
+  // Diving helmet
+  ctx.fillStyle = "#e0f7fa";
+  ctx.strokeStyle = "#4dd0e1";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, -18, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing visor
+  ctx.fillStyle = "#083a59";
+  ctx.beginPath();
+  ctx.roundRect(1, -23, 10, 9, 4);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(125, 249, 255, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(3, -21, 6, 4, 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function startGame() {
   game.state = "playing";
   game.score = 0;
   game.bellowsEnergy = game.maxEnergy;
+  player.x = GAME_WIDTH / 2;
+  player.y = GAME_HEIGHT - 68;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
   mainMenu.classList.add("hidden");
   instructionsModal.classList.add("hidden");
   aboutModal.classList.add("hidden");
