@@ -72,6 +72,7 @@ const crystalFormations = [];
 const kelpStrands = [];
 const coralFormations = [];
 const machinery = [];
+const unstableTiles = [];
 const airBladders = [];
 const airflowStreams = [];
 const bellowsPulses = [];
@@ -258,6 +259,27 @@ function initEnvironment() {
     );
   }
 
+  // Unstable floor tiles (crumble 2 seconds after player steps on them)
+  unstableTiles.length = 0;
+  const tileSpots = [
+    { x: 165, y: GAME_HEIGHT - 64 },
+    { x: 315, y: GAME_HEIGHT - 64 },
+    { x: 450, y: GAME_HEIGHT - 64 },
+    { x: 585, y: GAME_HEIGHT - 64 },
+    { x: 735, y: GAME_HEIGHT - 64 },
+  ];
+  for (const spot of tileSpots) {
+    unstableTiles.push({
+      x: spot.x,
+      y: spot.y,
+      width: 68,
+      height: 16,
+      state: "solid", // "solid" | "shaking" | "crumbled"
+      timer: 2.0,
+      maxTimer: 2.0,
+    });
+  }
+
   // Rising bubbles
   for (let i = 0; i < 34; i++) {
     bubbles.push(createBubble(true));
@@ -364,6 +386,7 @@ function update(dt) {
 
   if (game.state === "playing") {
     updatePlayer(dt);
+    updateUnstableTiles(dt);
     game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 12 * dt);
 
     // Update air bladders (pressure recharge, squash/stretch, hover & player range)
@@ -707,9 +730,10 @@ function render() {
     ctx.fill();
   }
 
-  // 8a. Draw Two-Node Bellows Network, Machinery & Linked Forge Hearths
+  // 8a. Draw Two-Node Bellows Network, Machinery, Unstable Tiles & Linked Forge Hearths
   drawBellowsNetwork();
   drawMachinery();
+  drawUnstableTiles();
   drawForgeHearths();
 
   // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
@@ -841,6 +865,68 @@ function triggerFailure(reason) {
   game.state = "gameover";
   failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
   failureModal.classList.remove("hidden");
+}
+
+function updateUnstableTiles(dt) {
+  const footX = player.x;
+  const footY = player.y + 25;
+
+  for (const tile of unstableTiles) {
+    if (tile.state === "crumbled") continue;
+
+    // Collision detection: check if player's feet step on the tile
+    const onTile =
+      footX >= tile.x &&
+      footX <= tile.x + tile.width &&
+      footY >= tile.y - 6 &&
+      footY <= tile.y + tile.height + 6;
+
+    if (onTile && tile.state === "solid") {
+      tile.state = "shaking";
+    }
+
+    if (tile.state === "shaking") {
+      tile.timer -= dt;
+      if (tile.timer <= 0) {
+        tile.timer = 0;
+        tile.state = "crumbled";
+      }
+    }
+  }
+}
+
+function drawUnstableTiles() {
+  for (const tile of unstableTiles) {
+    if (tile.state === "crumbled") {
+      // Faint outline showing unavailable crumbled slot
+      ctx.strokeStyle = "rgba(255, 107, 107, 0.2)";
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(tile.x, tile.y, tile.width, tile.height);
+      ctx.setLineDash([]);
+      continue;
+    }
+
+    const shakeX = tile.state === "shaking" ? Math.sin(game.time * 48) * 3 : 0;
+    const pct = tile.timer / tile.maxTimer;
+
+    ctx.save();
+    ctx.fillStyle = tile.state === "shaking" ? (pct < 0.4 ? "#ff4d4d" : "#ff9f43") : "#3b6978";
+    ctx.strokeStyle = tile.state === "shaking" ? "#ffeaa7" : "#7df9ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(tile.x + shakeX, tile.y, tile.width, tile.height, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Warning countdown bar on shaking tile
+    if (tile.state === "shaking") {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fillRect(tile.x + shakeX + 6, tile.y + 5, tile.width - 12, 5);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(tile.x + shakeX + 6, tile.y + 5, (tile.width - 12) * pct, 5);
+    }
+    ctx.restore();
+  }
 }
 
 function drawMachinery() {
