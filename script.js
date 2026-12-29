@@ -15,6 +15,7 @@ const game = {
   bellowsEnergy: 100,
   maxEnergy: 100,
   levelProgress: 0, // 0 to 100%
+  timeRemaining: 60, // 60-second countdown timer
   time: 0,
   lastTimestamp: 0,
   currentStrength: 0.4,
@@ -409,6 +410,12 @@ function update(dt) {
       game.state = "gameover";
     }
 
+    // 60-second countdown timer
+    game.timeRemaining = Math.max(0, game.timeRemaining - dt);
+    if (game.timeRemaining <= 0 && game.state === "playing") {
+      game.state = "gameover";
+    }
+
     // Update bellows pulses
     for (let i = bellowsPulses.length - 1; i >= 0; i--) {
       const pulse = bellowsPulses[i];
@@ -736,41 +743,9 @@ function render() {
     drawPlayer();
   }
 
-  // 9. Minimal HUD (shown during active gameplay)
+  // 9. Attractive & Readable HUD (shown during active gameplay)
   if (game.state === "playing") {
-    ctx.fillStyle = "rgba(230, 247, 255, 0.9)";
-    ctx.font = "bold 20px 'Segoe UI', sans-serif";
-    ctx.fillText("CORAL BELLOWS — INTRO LEVEL", 24, 36);
-
-    ctx.fillStyle = "rgba(180, 232, 255, 0.8)";
-    ctx.font = "14px 'Segoe UI', sans-serif";
-    ctx.fillText(`Score: ${Math.floor(game.score)}  |  Press ESC for Menu`, 24, 60);
-
-    const netStatus = bellowsNetwork.active ? "ACTIVE" : "STANDBY";
-    const statusColor = bellowsNetwork.active ? "#38ef7d" : "#ff9f43";
-    ctx.fillStyle = statusColor;
-    ctx.font = "bold 13px 'Segoe UI', sans-serif";
-    const biasText =
-      bellowsNetwork.valveBias === -1 ? "Route: A (1)" : bellowsNetwork.valveBias === 1 ? "Route: B (2)" : "Route: Balanced (3)";
-    ctx.fillText(`Network: ${netStatus}  |  ${biasText}`, 24, 82);
-
-    // Top-right Energy & Forge Sync (Level Progress) bars
-    const barW = 170;
-    const barX = GAME_WIDTH - barW - 24;
-    ctx.fillStyle = "rgba(10, 25, 40, 0.75)";
-    ctx.fillRect(barX, 22, barW, 14);
-    ctx.fillStyle = "#48dbfb";
-    ctx.fillRect(barX, 22, barW * (game.bellowsEnergy / game.maxEnergy), 14);
-    ctx.fillStyle = "#e6f7ff";
-    ctx.font = "bold 11px 'Segoe UI', sans-serif";
-    ctx.fillText(`Energy: ${Math.round(game.bellowsEnergy)}%`, barX, 18);
-
-    ctx.fillStyle = "rgba(10, 25, 40, 0.75)";
-    ctx.fillRect(barX, 54, barW, 14);
-    ctx.fillStyle = "#38ef7d";
-    ctx.fillRect(barX, 54, barW * (game.levelProgress / 100), 14);
-    ctx.fillStyle = "#e6f7ff";
-    ctx.fillText(`Forge Sync: ${Math.round(game.levelProgress)}% (Keep Hearths 55-85°C)`, barX - 75, 50);
+    drawHUD();
   }
 
   // 10. Level Complete / Game Over overlay
@@ -1054,11 +1029,107 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawHUD() {
+  ctx.save();
+
+  // Top-left panel: Title, Score, Air Pressure & Airflow Status
+  ctx.fillStyle = "rgba(6, 26, 44, 0.76)";
+  ctx.strokeStyle = "rgba(110, 225, 255, 0.3)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(14, 12, 310, 88, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 15px 'Segoe UI', sans-serif";
+  ctx.fillText("CORAL BELLOWS", 26, 33);
+
+  ctx.fillStyle = "#9ef0ff";
+  ctx.font = "bold 13px 'Segoe UI', sans-serif";
+  ctx.fillText(`Score: ${Math.floor(game.score)}`, 235, 33);
+
+  const pA = Math.round(bellowsNetwork.nodeA.pressure);
+  const pB = Math.round(bellowsNetwork.nodeB.pressure);
+  ctx.fillStyle = "#d6f1ff";
+  ctx.font = "12px 'Segoe UI', sans-serif";
+  ctx.fillText(`Air Pressure:  Node A ${pA}%  |  Node B ${pB}%`, 26, 55);
+
+  const netStatus = bellowsNetwork.active ? "ACTIVE" : "STANDBY";
+  const flowDir =
+    bellowsNetwork.airflowDirection === 1 ? "A → B" : bellowsNetwork.airflowDirection === -1 ? "B → A" : "BALANCED";
+  ctx.fillStyle = bellowsNetwork.active ? "#38ef7d" : "#ff9f43";
+  ctx.font = "bold 12px 'Segoe UI', sans-serif";
+  ctx.fillText(`Airflow: ${flowDir}  |  Network: ${netStatus}`, 26, 77);
+
+  // Top-center: 60-second Countdown Timer
+  const secs = Math.ceil(game.timeRemaining);
+  const timerColor = secs <= 10 ? "#ff4d4d" : secs <= 20 ? "#ff9f43" : "#7df9ff";
+  ctx.fillStyle = "rgba(6, 26, 44, 0.82)";
+  ctx.strokeStyle = timerColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(GAME_WIDTH / 2 - 58, 12, 116, 44, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#b8e9ff";
+  ctx.font = "bold 10px 'Segoe UI', sans-serif";
+  ctx.fillText("TIME LEFT", GAME_WIDTH / 2, 26);
+  ctx.fillStyle = timerColor;
+  ctx.font = "bold 18px 'Segoe UI', sans-serif";
+  ctx.fillText(`${secs}s`, GAME_WIDTH / 2, 47);
+  ctx.textAlign = "left";
+
+  // Top-right panel: Hearth Temperatures, Player Status & Forge Sync
+  ctx.fillStyle = "rgba(6, 26, 44, 0.76)";
+  ctx.strokeStyle = "rgba(110, 225, 255, 0.3)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(GAME_WIDTH - 324, 12, 310, 88, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  const rx = GAME_WIDTH - 310;
+  const tA = Math.round(forgeHearths.hearthA.temperature);
+  const tB = Math.round(forgeHearths.hearthB.temperature);
+  ctx.fillStyle = "#e6f7ff";
+  ctx.font = "bold 12px 'Segoe UI', sans-serif";
+  ctx.fillText(`Hearths:  A ${tA}°C  |  B ${tB}°C  (Goal: 55-85°C)`, rx, 32);
+
+  const playerState = player.isMoving ? "SWIMMING" : "IDLE";
+  ctx.fillStyle = "#9ef0ff";
+  ctx.font = "12px 'Segoe UI', sans-serif";
+  ctx.fillText(`Player: ${playerState}  |  Energy: ${Math.round(game.bellowsEnergy)}%`, rx, 53);
+
+  // Forge Sync progress bar
+  const barW = 282;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.beginPath();
+  ctx.roundRect(rx, 66, barW, 14, 5);
+  ctx.fill();
+
+  ctx.fillStyle = "#38ef7d";
+  ctx.beginPath();
+  ctx.roundRect(rx, 66, barW * (game.levelProgress / 100), 14, 5);
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 10px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`FORGE SYNC: ${Math.round(game.levelProgress)}%`, rx + barW / 2, 77);
+  ctx.textAlign = "left";
+
+  ctx.restore();
+}
+
 function startGame() {
   game.state = "playing";
   game.score = 0;
   game.bellowsEnergy = game.maxEnergy;
   game.levelProgress = 0;
+  game.timeRemaining = 60;
   bellowsNetwork.nodeA.pressure = 35;
   bellowsNetwork.nodeB.pressure = 35;
   bellowsNetwork.valveBias = 0;
