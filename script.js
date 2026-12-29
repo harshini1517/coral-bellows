@@ -10,10 +10,11 @@ const GAME_HEIGHT = 540;
 
 // Game state & core variables
 const game = {
-  state: "menu", // "menu" | "playing" | "paused" | "gameover"
+  state: "menu", // "menu" | "playing" | "paused" | "levelcomplete" | "gameover"
   score: 0,
   bellowsEnergy: 100,
   maxEnergy: 100,
+  levelProgress: 0, // 0 to 100%
   time: 0,
   lastTimestamp: 0,
   currentStrength: 0.4,
@@ -394,6 +395,20 @@ function update(dt) {
       }
     }
 
+    // Introductory Level objective: keep both hearths in optimal zone (55-85°C)
+    const aOptimal = hearthA.temperature >= 55 && hearthA.temperature <= 85;
+    const bOptimal = hearthB.temperature >= 55 && hearthB.temperature <= 85;
+    if (aOptimal && bOptimal) {
+      game.levelProgress = Math.min(100, game.levelProgress + 6.5 * dt);
+      if (game.levelProgress >= 100) {
+        game.state = "levelcomplete";
+      }
+    }
+
+    if (game.bellowsEnergy <= 0) {
+      game.state = "gameover";
+    }
+
     // Update bellows pulses
     for (let i = bellowsPulses.length - 1; i >= 0; i--) {
       const pulse = bellowsPulses[i];
@@ -725,7 +740,7 @@ function render() {
   if (game.state === "playing") {
     ctx.fillStyle = "rgba(230, 247, 255, 0.9)";
     ctx.font = "bold 20px 'Segoe UI', sans-serif";
-    ctx.fillText("CORAL BELLOWS", 24, 36);
+    ctx.fillText("CORAL BELLOWS — INTRO LEVEL", 24, 36);
 
     ctx.fillStyle = "rgba(180, 232, 255, 0.8)";
     ctx.font = "14px 'Segoe UI', sans-serif";
@@ -738,6 +753,48 @@ function render() {
     const biasText =
       bellowsNetwork.valveBias === -1 ? "Route: A (1)" : bellowsNetwork.valveBias === 1 ? "Route: B (2)" : "Route: Balanced (3)";
     ctx.fillText(`Network: ${netStatus}  |  ${biasText}`, 24, 82);
+
+    // Top-right Energy & Forge Sync (Level Progress) bars
+    const barW = 170;
+    const barX = GAME_WIDTH - barW - 24;
+    ctx.fillStyle = "rgba(10, 25, 40, 0.75)";
+    ctx.fillRect(barX, 22, barW, 14);
+    ctx.fillStyle = "#48dbfb";
+    ctx.fillRect(barX, 22, barW * (game.bellowsEnergy / game.maxEnergy), 14);
+    ctx.fillStyle = "#e6f7ff";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.fillText(`Energy: ${Math.round(game.bellowsEnergy)}%`, barX, 18);
+
+    ctx.fillStyle = "rgba(10, 25, 40, 0.75)";
+    ctx.fillRect(barX, 54, barW, 14);
+    ctx.fillStyle = "#38ef7d";
+    ctx.fillRect(barX, 54, barW * (game.levelProgress / 100), 14);
+    ctx.fillStyle = "#e6f7ff";
+    ctx.fillText(`Forge Sync: ${Math.round(game.levelProgress)}% (Keep Hearths 55-85°C)`, barX - 75, 50);
+  }
+
+  // 10. Level Complete / Game Over overlay
+  if (game.state === "levelcomplete" || game.state === "gameover") {
+    ctx.fillStyle = "rgba(2, 12, 24, 0.72)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = game.state === "levelcomplete" ? "#38ef7d" : "#ff6b6b";
+    ctx.font = "bold 34px 'Segoe UI', sans-serif";
+    ctx.fillText(
+      game.state === "levelcomplete" ? "INTRODUCTORY LEVEL COMPLETE!" : "BELLOWS ENERGY DEPLETED",
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 20
+    );
+
+    ctx.fillStyle = "#e6f7ff";
+    ctx.font = "18px 'Segoe UI', sans-serif";
+    ctx.fillText(`Final Score: ${Math.floor(game.score)}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 18);
+
+    ctx.fillStyle = "#9ef0ff";
+    ctx.font = "15px 'Segoe UI', sans-serif";
+    ctx.fillText("Press ENTER to Play Again  |  Press ESC for Main Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 54);
+    ctx.textAlign = "left";
   }
 }
 
@@ -1001,6 +1058,12 @@ function startGame() {
   game.state = "playing";
   game.score = 0;
   game.bellowsEnergy = game.maxEnergy;
+  game.levelProgress = 0;
+  bellowsNetwork.nodeA.pressure = 35;
+  bellowsNetwork.nodeB.pressure = 35;
+  bellowsNetwork.valveBias = 0;
+  forgeHearths.hearthA.temperature = 55;
+  forgeHearths.hearthB.temperature = 55;
   player.x = GAME_WIDTH / 2;
   player.y = GAME_HEIGHT - 68;
   player.vx = 0;
@@ -1029,8 +1092,11 @@ closeAboutBtn.addEventListener("click", showMainMenu);
 // Input listeners
 window.addEventListener("keydown", (e) => {
   input.keys.add(e.code);
-  if (e.code === "Escape" && game.state === "playing") {
+  if (e.code === "Escape" && (game.state === "playing" || game.state === "levelcomplete" || game.state === "gameover")) {
     showMainMenu();
+  }
+  if (e.code === "Enter" && (game.state === "levelcomplete" || game.state === "gameover")) {
+    startGame();
   }
   if ((e.code === "Space" || e.code === "KeyE") && game.state === "playing") {
     e.preventDefault();
