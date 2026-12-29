@@ -73,6 +73,7 @@ const kelpStrands = [];
 const coralFormations = [];
 const machinery = [];
 const unstableTiles = [];
+const tideBarriers = [];
 const airBladders = [];
 const airflowStreams = [];
 const bellowsPulses = [];
@@ -259,7 +260,30 @@ function initEnvironment() {
     );
   }
 
-  // Unstable floor tiles (crumble 2 seconds after player steps on them)
+  // Active calcifying tide barriers (timed safe passages)
+  tideBarriers.length = 0;
+  tideBarriers.push(
+    {
+      x: 340,
+      topY: 110,
+      bottomY: GAME_HEIGHT - 38,
+      width: 22,
+      cycleTime: 7.0,
+      timer: 0,
+      state: "open", // "open" | "warning" | "closed"
+      fillRatio: 0,
+    },
+    {
+      x: GAME_WIDTH - 340,
+      topY: 110,
+      bottomY: GAME_HEIGHT - 38,
+      width: 22,
+      cycleTime: 7.0,
+      timer: 3.5, // offset phase
+      state: "closed",
+      fillRatio: 1,
+    }
+  );
   unstableTiles.length = 0;
   const tileSpots = [
     { x: 165, y: GAME_HEIGHT - 64 },
@@ -387,6 +411,7 @@ function update(dt) {
   if (game.state === "playing") {
     updatePlayer(dt);
     updateUnstableTiles(dt);
+    updateTideBarriers(dt);
     game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 12 * dt);
 
     // Update air bladders (pressure recharge, squash/stretch, hover & player range)
@@ -730,10 +755,11 @@ function render() {
     ctx.fill();
   }
 
-  // 8a. Draw Two-Node Bellows Network, Machinery, Unstable Tiles & Linked Forge Hearths
+  // 8a. Draw Two-Node Bellows Network, Machinery, Unstable Tiles, Tide Barriers & Forge Hearths
   drawBellowsNetwork();
   drawMachinery();
   drawUnstableTiles();
+  drawTideBarriers();
   drawForgeHearths();
 
   // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
@@ -865,6 +891,78 @@ function triggerFailure(reason) {
   game.state = "gameover";
   failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
   failureModal.classList.remove("hidden");
+}
+
+function updateTideBarriers(dt) {
+  for (const b of tideBarriers) {
+    b.timer = (b.timer + dt) % b.cycleTime;
+    // 0..3.0s: open (safe passage), 3.0..4.2s: warning, 4.2..7.0s: closed (blocked)
+    if (b.timer < 3.0) {
+      b.state = "open";
+      b.fillRatio += (0 - b.fillRatio) * Math.min(1, dt * 8);
+    } else if (b.timer < 4.2) {
+      b.state = "warning";
+      b.fillRatio += (0.25 - b.fillRatio) * Math.min(1, dt * 6);
+    } else {
+      b.state = "closed";
+      b.fillRatio += (1 - b.fillRatio) * Math.min(1, dt * 10);
+    }
+
+    // Collision detection when barrier is closed
+    if (b.state === "closed" && b.fillRatio > 0.65) {
+      const halfW = b.width / 2 + 16;
+      if (player.y >= b.topY && player.y <= b.bottomY && Math.abs(player.x - b.x) < halfW) {
+        if (player.x < b.x) {
+          player.x = b.x - halfW;
+        } else {
+          player.x = b.x + halfW;
+        }
+        player.vx = 0;
+      }
+    }
+  }
+}
+
+function drawTideBarriers() {
+  for (const b of tideBarriers) {
+    const fullH = b.bottomY - b.topY;
+    const currentH = fullH * b.fillRatio;
+
+    ctx.save();
+    // Safe passage guide rails
+    ctx.strokeStyle =
+      b.state === "open" ? "rgba(56, 239, 125, 0.35)" : b.state === "warning" ? "rgba(255, 195, 65, 0.55)" : "rgba(255, 107, 107, 0.45)";
+    ctx.setLineDash([6, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.topY);
+    ctx.lineTo(b.x, b.bottomY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Animated calcified coral wall
+    if (currentH > 2) {
+      ctx.shadowColor = b.state === "warning" ? "#ff9f43" : "#e0f7fa";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = b.state === "warning" ? "rgba(255, 195, 80, 0.75)" : "rgba(215, 235, 245, 0.88)";
+      ctx.strokeStyle = "#7df9ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.width / 2, b.bottomY - currentH, b.width, currentH, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Status label above barrier
+    ctx.shadowBlur = 0;
+    ctx.textAlign = "center";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = b.state === "open" ? "#38ef7d" : b.state === "warning" ? "#ff9f43" : "#ff6b6b";
+    const label = b.state === "open" ? "SAFE PASSAGE" : b.state === "warning" ? "CALCIFYING!" : "BLOCKED";
+    ctx.fillText(label, b.x, b.topY - 8);
+    ctx.textAlign = "left";
+    ctx.restore();
+  }
 }
 
 function updateUnstableTiles(dt) {
