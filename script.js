@@ -4,6 +4,74 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// Web Audio API sound effects (zero-dependency synth)
+let audioCtx = null;
+function playSound(type) {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "compress") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.18);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.start(now);
+      osc.stop(now + 0.2);
+    } else if (type === "pulse") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === "crumble") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.25);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } else if (type === "victory") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(392, now);
+      osc.frequency.setValueAtTime(523.25, now + 0.12);
+      osc.frequency.setValueAtTime(659.25, now + 0.24);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    } else if (type === "failure") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(85, now + 0.35);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
 // Logical canvas dimensions
 const GAME_WIDTH = 960;
 const GAME_HEIGHT = 540;
@@ -82,6 +150,22 @@ const airBladders = [];
 const airflowStreams = [];
 const bellowsPulses = [];
 const bubbles = [];
+const particles = [];
+
+function spawnParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x,
+      y,
+      vx: randomRange(-65, 65),
+      vy: randomRange(-90, 20),
+      size: randomRange(2, 4.5),
+      color,
+      life: randomRange(0.35, 0.75),
+      maxLife: 0.75,
+    });
+  }
+}
 
 // Multi-Node Bellows System (3 connected air chambers)
 const bellowsNetwork = {
@@ -549,6 +633,16 @@ function update(dt) {
     }
   }
 
+  // Update general particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vy += 90 * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+
   // Update drifting plankton
   for (const p of plankton) {
     p.x += (p.speedX + game.currentStrength * 10) * dt;
@@ -748,7 +842,17 @@ function render() {
     ctx.fill();
   }
 
-  // 8. Rising bubbles with specular highlight
+  // 8. Rising bubbles & particles with specular highlight
+  for (const pt of particles) {
+    const alpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
   for (const b of bubbles) {
     ctx.strokeStyle = `rgba(210, 245, 255, ${b.alpha})`;
     ctx.fillStyle = `rgba(210, 245, 255, ${b.alpha * 0.22})`;
@@ -893,6 +997,7 @@ function showMainMenu() {
 
 function triggerVictory() {
   game.state = "levelcomplete";
+  playSound("victory");
   if (game.level === 1) {
     victorySubtitle.textContent = "LEVEL 1 COMPLETE";
     victoryTitle.textContent = "VICTORY!";
@@ -908,6 +1013,7 @@ function triggerVictory() {
 
 function triggerFailure(reason) {
   game.state = "gameover";
+  playSound("failure");
   failureSubtitle.textContent = `LEVEL ${game.level} — REEF FORGE UNSTABLE`;
   failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
   failureModal.classList.remove("hidden");
@@ -1008,6 +1114,8 @@ function updateUnstableTiles(dt) {
       if (tile.timer <= 0) {
         tile.timer = 0;
         tile.state = "crumbled";
+        playSound("crumble");
+        spawnParticles(tile.x + tile.width / 2, tile.y + 8, "#ff9f43", 10);
       }
     }
   }
@@ -1437,20 +1545,31 @@ retryBtn.addEventListener("click", () => startGame(game.level));
 victoryMenuBtn.addEventListener("click", showMainMenu);
 failureMenuBtn.addEventListener("click", showMainMenu);
 
-startBtn.addEventListener("click", startGame);
+startBtn.addEventListener("click", () => {
+  playSound("click");
+  startGame(1);
+});
 
 instructionsBtn.addEventListener("click", () => {
+  playSound("click");
   mainMenu.classList.add("hidden");
   instructionsModal.classList.remove("hidden");
 });
 
 aboutBtn.addEventListener("click", () => {
+  playSound("click");
   mainMenu.classList.add("hidden");
   aboutModal.classList.remove("hidden");
 });
 
-closeInstructionsBtn.addEventListener("click", showMainMenu);
-closeAboutBtn.addEventListener("click", showMainMenu);
+closeInstructionsBtn.addEventListener("click", () => {
+  playSound("click");
+  showMainMenu();
+});
+closeAboutBtn.addEventListener("click", () => {
+  playSound("click");
+  showMainMenu();
+});
 
 // Input listeners
 window.addEventListener("keydown", (e) => {
@@ -1459,7 +1578,7 @@ window.addEventListener("keydown", (e) => {
     showMainMenu();
   }
   if (e.code === "Enter" && (game.state === "levelcomplete" || game.state === "gameover")) {
-    startGame();
+    startGame(game.level);
   }
   if ((e.code === "Space" || e.code === "KeyE") && game.state === "playing") {
     e.preventDefault();
@@ -1498,6 +1617,8 @@ function compressBladder(bladder) {
   // Pump pressure into the nearest connected network node
   const targetNode = getNearestNode(bladder.x, bladder.y);
   targetNode.pressure = Math.min(targetNode.maxPressure, targetNode.pressure + 35);
+  playSound("compress");
+  spawnParticles(bladder.x, bladder.y - 16, "#7df9ff", 8);
 
   airflowStreams.push({
     x: bladder.x,
@@ -1550,6 +1671,7 @@ function activateBellowsAt(targetX, targetY) {
   // Otherwise fire an explorer bellows pulse toward the mouse cursor
   if (game.bellowsEnergy >= 15) {
     game.bellowsEnergy -= 15;
+    playSound("pulse");
     const angle = Math.atan2(targetY - player.y, targetX - player.x);
     bellowsPulses.push({
       x: player.x + Math.cos(angle) * 20,
