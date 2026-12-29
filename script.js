@@ -60,6 +60,8 @@ const rocks = [];
 const crystalFormations = [];
 const kelpStrands = [];
 const coralFormations = [];
+const airBladders = [];
+const bellowsPulses = [];
 const bubbles = [];
 const plankton = [];
 
@@ -164,6 +166,27 @@ function initEnvironment() {
       radius: randomRange(20, 36),
       type: i % 3, // 0: dome/brain, 1: branching, 2: tube/bellows
       color: coralPalette[i % coralPalette.length],
+    });
+  }
+
+  // Interactive air bladders / bellows
+  airBladders.length = 0;
+  bellowsPulses.length = 0;
+  const bladderSpots = [
+    { x: 115, y: GAME_HEIGHT - 145 },
+    { x: 290, y: GAME_HEIGHT - 36 },
+    { x: 480, y: GAME_HEIGHT - 105 },
+    { x: 675, y: GAME_HEIGHT - 36 },
+    { x: GAME_WIDTH - 105, y: GAME_HEIGHT - 160 },
+  ];
+  for (const spot of bladderSpots) {
+    airBladders.push({
+      x: spot.x,
+      y: spot.y,
+      radius: 18,
+      inflation: 1,
+      cooldown: 0,
+      hovered: false,
     });
   }
 
@@ -273,6 +296,30 @@ function update(dt) {
 
   if (game.state === "playing") {
     updatePlayer(dt);
+    game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 12 * dt);
+
+    // Update air bladders
+    for (const bladder of airBladders) {
+      const dx = input.mouseX - bladder.x;
+      const dy = input.mouseY - (bladder.y - 12);
+      bladder.hovered = Math.hypot(dx, dy) <= bladder.radius + 14;
+      if (bladder.cooldown > 0) {
+        bladder.cooldown = Math.max(0, bladder.cooldown - dt);
+      }
+      bladder.inflation += (1 - bladder.inflation) * Math.min(1, dt * 6);
+    }
+
+    // Update bellows pulses
+    for (let i = bellowsPulses.length - 1; i >= 0; i--) {
+      const pulse = bellowsPulses[i];
+      pulse.x += pulse.vx * dt;
+      pulse.y += pulse.vy * dt;
+      pulse.radius += 28 * dt;
+      pulse.life -= dt;
+      if (pulse.life <= 0) {
+        bellowsPulses.splice(i, 1);
+      }
+    }
   }
 
   // Update bubbles
@@ -496,7 +543,36 @@ function render() {
     ctx.fill();
   }
 
-  // 8b. Draw underwater explorer character during gameplay
+  // 8b. Draw air bladders, bellows pulses & explorer during gameplay
+  for (const bladder of airBladders) {
+    const r = bladder.radius * bladder.inflation;
+    ctx.save();
+    ctx.shadowColor = bladder.hovered ? "#7df9ff" : "#38ef7d";
+    ctx.shadowBlur = bladder.hovered ? 18 : 10;
+    ctx.fillStyle = bladder.cooldown > 0 ? "rgba(56, 239, 125, 0.45)" : "#38ef7d";
+    ctx.beginPath();
+    ctx.ellipse(bladder.x, bladder.y - r * 0.7, r * 0.85, r, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(220, 255, 240, 0.8)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const pulse of bellowsPulses) {
+    const alpha = Math.max(0, pulse.life / pulse.maxLife);
+    ctx.save();
+    ctx.strokeStyle = `rgba(125, 249, 255, ${alpha})`;
+    ctx.fillStyle = `rgba(125, 249, 255, ${alpha * 0.18})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(pulse.x, pulse.y, pulse.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (game.state === "playing") {
     drawPlayer();
   }
@@ -663,8 +739,53 @@ canvas.addEventListener("mousemove", (e) => {
   input.mouseY = ((e.clientY - rect.top) / rect.height) * GAME_HEIGHT;
 });
 
+function activateBellowsAt(targetX, targetY) {
+  // Check if clicking an air bladder directly
+  for (const bladder of airBladders) {
+    const dist = Math.hypot(targetX - bladder.x, targetY - (bladder.y - 12));
+    if (dist <= bladder.radius + 16 && bladder.cooldown <= 0) {
+      bladder.inflation = 0.55;
+      bladder.cooldown = 0.8;
+      game.score += 10;
+      game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 20);
+
+      for (let i = 0; i < 5; i++) {
+        bubbles.push({
+          x: bladder.x + randomRange(-8, 8),
+          y: bladder.y - 16,
+          radius: randomRange(3, 7),
+          speedY: randomRange(55, 95),
+          wobbleAmp: randomRange(8, 18),
+          wobbleFreq: randomRange(2, 4),
+          phase: randomRange(0, Math.PI * 2),
+          alpha: 0.75,
+        });
+      }
+      return;
+    }
+  }
+
+  // Otherwise fire an explorer bellows pulse toward the mouse cursor
+  if (game.bellowsEnergy >= 15) {
+    game.bellowsEnergy -= 15;
+    const angle = Math.atan2(targetY - player.y, targetX - player.x);
+    bellowsPulses.push({
+      x: player.x + Math.cos(angle) * 20,
+      y: player.y + Math.sin(angle) * 20,
+      vx: Math.cos(angle) * 260,
+      vy: Math.sin(angle) * 260,
+      radius: 10,
+      life: 0.55,
+      maxLife: 0.55,
+    });
+  }
+}
+
 canvas.addEventListener("mousedown", () => {
   input.mouseDown = true;
+  if (game.state === "playing") {
+    activateBellowsAt(input.mouseX, input.mouseY);
+  }
 });
 
 window.addEventListener("mouseup", () => {
