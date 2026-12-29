@@ -64,6 +64,16 @@ const airBladders = [];
 const airflowStreams = [];
 const bellowsPulses = [];
 const bubbles = [];
+
+// Two-Node Bellows Network
+const bellowsNetwork = {
+  nodeA: { x: 250, y: GAME_HEIGHT - 210, pressure: 35, maxPressure: 100, label: "NODE A" },
+  nodeB: { x: GAME_WIDTH - 250, y: GAME_HEIGHT - 210, pressure: 35, maxPressure: 100, label: "NODE B" },
+  airflowDirection: 0, // 1: A -> B, -1: B -> A, 0: balanced
+  flowSpeed: 0,
+  active: false,
+  flowOffset: 0,
+};
 const plankton = [];
 
 function randomRange(min, max) {
@@ -337,6 +347,26 @@ function update(dt) {
       }
     }
 
+    // Update Two-Node Bellows Network (airflow transfer & activation status)
+    const { nodeA, nodeB } = bellowsNetwork;
+    const diff = nodeA.pressure - nodeB.pressure;
+    if (Math.abs(diff) > 1.5) {
+      const transfer = Math.sign(diff) * Math.min(Math.abs(diff) * 0.5, 18) * dt;
+      nodeA.pressure -= transfer;
+      nodeB.pressure += transfer;
+      bellowsNetwork.airflowDirection = diff > 0 ? 1 : -1;
+      bellowsNetwork.flowSpeed = Math.min(1, Math.abs(diff) / 40);
+      bellowsNetwork.flowOffset = (bellowsNetwork.flowOffset + dt * 90 * bellowsNetwork.airflowDirection) % 40;
+    } else {
+      bellowsNetwork.airflowDirection = 0;
+      bellowsNetwork.flowSpeed = 0;
+    }
+
+    // Gentle natural pressure decay
+    nodeA.pressure = Math.max(0, nodeA.pressure - 2.2 * dt);
+    nodeB.pressure = Math.max(0, nodeB.pressure - 2.2 * dt);
+    bellowsNetwork.active = nodeA.pressure >= 55 && nodeB.pressure >= 55;
+
     // Update bellows pulses
     for (let i = bellowsPulses.length - 1; i >= 0; i--) {
       const pulse = bellowsPulses[i];
@@ -571,6 +601,9 @@ function render() {
     ctx.fill();
   }
 
+  // 8a. Draw Two-Node Bellows Network (conduits, feeder tubes, nodes & airflow direction)
+  drawBellowsNetwork();
+
   // 8b. Draw airflow streams, air bladders, bellows pulses & explorer during gameplay
   for (const stream of airflowStreams) {
     const alpha = Math.max(0, stream.life / stream.maxLife);
@@ -666,9 +699,15 @@ function render() {
     ctx.font = "bold 20px 'Segoe UI', sans-serif";
     ctx.fillText("CORAL BELLOWS", 24, 36);
 
-    ctx.fillStyle = "rgba(180, 232, 255, 0.75)";
+    ctx.fillStyle = "rgba(180, 232, 255, 0.8)";
     ctx.font = "14px 'Segoe UI', sans-serif";
     ctx.fillText(`Score: ${game.score}  |  Press ESC for Menu`, 24, 60);
+
+    const netStatus = bellowsNetwork.active ? "ACTIVE" : "STANDBY";
+    const statusColor = bellowsNetwork.active ? "#38ef7d" : "#ff9f43";
+    ctx.fillStyle = statusColor;
+    ctx.font = "bold 13px 'Segoe UI', sans-serif";
+    ctx.fillText(`Network: ${netStatus}`, 24, 82);
   }
 }
 
@@ -692,6 +731,77 @@ function showMainMenu() {
   mainMenu.classList.remove("hidden");
   instructionsModal.classList.add("hidden");
   aboutModal.classList.add("hidden");
+}
+
+function drawBellowsNetwork() {
+  const { nodeA, nodeB, airflowDirection, active, flowOffset } = bellowsNetwork;
+
+  ctx.save();
+
+  // Feeder tubes from air bladders to their nearest node
+  ctx.strokeStyle = "rgba(94, 242, 255, 0.22)";
+  ctx.lineWidth = 3;
+  for (const bladder of airBladders) {
+    const targetNode = bladder.x < GAME_WIDTH / 2 ? nodeA : nodeB;
+    ctx.beginPath();
+    ctx.moveTo(bladder.x, bladder.y - 12);
+    ctx.quadraticCurveTo(bladder.x, targetNode.y + 40, targetNode.x, targetNode.y);
+    ctx.stroke();
+  }
+
+  // Main conduit between Node A and Node B
+  ctx.strokeStyle = active ? "rgba(56, 239, 125, 0.65)" : "rgba(94, 242, 255, 0.35)";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(nodeA.x, nodeA.y);
+  ctx.lineTo(nodeB.x, nodeB.y);
+  ctx.stroke();
+
+  // Animated airflow direction pulses along conduit
+  if (airflowDirection !== 0) {
+    ctx.fillStyle = "#7df9ff";
+    const span = nodeB.x - nodeA.x;
+    for (let x = 20; x < span - 20; x += 40) {
+      const px = nodeA.x + ((x + flowOffset + span) % span);
+      ctx.beginPath();
+      ctx.arc(px, nodeA.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Airflow direction label on conduit
+  const midX = (nodeA.x + nodeB.x) / 2;
+  const dirLabel =
+    airflowDirection === 1 ? "AIRFLOW: A → B" : airflowDirection === -1 ? "AIRFLOW: B → A" : "AIRFLOW: BALANCED";
+  ctx.fillStyle = "rgba(220, 250, 255, 0.85)";
+  ctx.font = "bold 11px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(dirLabel, midX, nodeA.y - 12);
+
+  // Draw Node A & Node B hubs with pressure levels
+  for (const node of [nodeA, nodeB]) {
+    const pct = Math.round(node.pressure);
+    ctx.shadowColor = active ? "#38ef7d" : "#48dbfb";
+    ctx.shadowBlur = active ? 18 : 10;
+    ctx.fillStyle = "#0b2e47";
+    ctx.strokeStyle = active ? "#38ef7d" : "#48dbfb";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.fillText(node.label, node.x, node.y - 3);
+    ctx.fillStyle = "#9ef0ff";
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    ctx.fillText(`${pct}%`, node.x, node.y + 12);
+  }
+
+  ctx.textAlign = "left";
+  ctx.restore();
 }
 
 function drawPlayer() {
@@ -838,6 +948,10 @@ function compressBladder(bladder) {
   bladder.scaleY = 0.55;
   game.score += 10;
   game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 20);
+
+  // Pump pressure into the connected network node
+  const targetNode = bladder.x < GAME_WIDTH / 2 ? bellowsNetwork.nodeA : bellowsNetwork.nodeB;
+  targetNode.pressure = Math.min(targetNode.maxPressure, targetNode.pressure + 35);
 
   airflowStreams.push({
     x: bladder.x,
