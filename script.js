@@ -412,7 +412,8 @@ function update(dt) {
     updatePlayer(dt);
     updateUnstableTiles(dt);
     updateTideBarriers(dt);
-    game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + 12 * dt);
+    const energyRegen = game.level === 2 ? 7 : 10;
+    game.bellowsEnergy = Math.min(game.maxEnergy, game.bellowsEnergy + energyRegen * dt);
 
     // Update air bladders (pressure recharge, squash/stretch, hover & player range)
     for (const bladder of airBladders) {
@@ -422,8 +423,9 @@ function update(dt) {
       const playerDist = Math.hypot(player.x - bladder.x, player.y - (bladder.y - 12));
       bladder.inRange = playerDist <= 68;
 
+      const rechargeRate = game.level === 2 ? 18 : 24;
       if (bladder.pressure < bladder.maxPressure) {
-        bladder.pressure = Math.min(bladder.maxPressure, bladder.pressure + 32 * dt);
+        bladder.pressure = Math.min(bladder.maxPressure, bladder.pressure + rechargeRate * dt);
       }
       bladder.scaleX += (1 - bladder.scaleX) * Math.min(1, dt * 8);
       bladder.scaleY += (1 - bladder.scaleY) * Math.min(1, dt * 8);
@@ -465,35 +467,39 @@ function update(dt) {
     bellowsNetwork.airflowDirection = Math.abs(totalDiff) > 2 ? Math.sign(totalDiff) : 0;
     bellowsNetwork.flowOffset = (bellowsNetwork.flowOffset + dt * 95 * (bellowsNetwork.airflowDirection || 1)) % 40;
 
-    // Gentle natural pressure decay & network activation
-    for (const n of nodes) {
-      n.pressure = Math.max(0, n.pressure - 2.0 * dt);
+    // Gentle natural pressure decay & periodic abyssal pressure shift
+    const decayRate = game.level === 2 ? 3.8 : 2.6;
+    for (let i = 0; i < nodes.length; i++) {
+      const surge = game.level === 2 ? Math.sin(game.time * 1.4 + i * 2.1) * 2.5 : 0;
+      nodes[i].pressure = Math.max(0, Math.min(nodes[i].maxPressure, nodes[i].pressure - (decayRate + surge) * dt));
     }
     bellowsNetwork.active = nodes.every((n) => n.pressure >= 50);
 
-    // Update Multiple Linked Forge Hearths
+    // Update Multiple Linked Forge Hearths (faster temperature changes & tighter optimal range)
+    const minOpt = game.level === 2 ? 60 : 55;
+    const maxOpt = game.level === 2 ? 80 : 85;
     let allOptimal = true;
     for (let i = 0; i < forgeHearths.length; i++) {
       const hearth = forgeHearths[i];
       const node = nodes[i];
       const bias =
         (bellowsNetwork.valveBias === -1 && i === 0) || (bellowsNetwork.valveBias === 1 && i === 2)
-          ? 5
+          ? 8
           : bellowsNetwork.valveBias !== 0 && i !== 1
-            ? -3
+            ? -5
             : 0;
-      const heat = (node.pressure / node.maxPressure) * 14 - 4.0 + bias;
+      const heat = (node.pressure / node.maxPressure) * 22 - 6.5 + bias;
       hearth.temperature = Math.max(20, Math.min(hearth.maxTemp, hearth.temperature + heat * dt));
       hearth.overheated = hearth.temperature >= 90;
       hearth.cold = hearth.temperature <= 30;
 
       if (hearth.overheated) {
-        game.bellowsEnergy = Math.max(0, game.bellowsEnergy - 8 * dt);
-      } else if (!hearth.cold && hearth.temperature >= 55 && hearth.temperature <= 85) {
+        game.bellowsEnergy = Math.max(0, game.bellowsEnergy - 11 * dt);
+      } else if (!hearth.cold && hearth.temperature >= minOpt && hearth.temperature <= maxOpt) {
         game.score += 1.5 * dt;
       }
 
-      if (hearth.temperature < 55 || hearth.temperature > 85) {
+      if (hearth.temperature < minOpt || hearth.temperature > maxOpt) {
         allOptimal = false;
       }
     }
