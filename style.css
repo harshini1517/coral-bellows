@@ -178,3 +178,13 @@ body {
   color: #8cc4de;
   margin-bottom: 22px;
 }
+
+.victory-title {
+  color: #38ef7d !important;
+  text-shadow: 0 0 18px rgba(56, 239, 125, 0.7) !important;
+}
+
+.failure-title {
+  color: #ff6b6b !important;
+  text-shadow: 0 0 18px rgba(255, 107, 107, 0.7) !important;
+}

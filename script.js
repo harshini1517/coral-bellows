@@ -30,6 +30,14 @@ const instructionsBtn = document.getElementById("instructionsBtn");
 const aboutBtn = document.getElementById("aboutBtn");
 const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
 const closeAboutBtn = document.getElementById("closeAboutBtn");
+const victoryModal = document.getElementById("victoryModal");
+const failureModal = document.getElementById("failureModal");
+const victoryStats = document.getElementById("victoryStats");
+const failureReason = document.getElementById("failureReason");
+const continueBtn = document.getElementById("continueBtn");
+const retryBtn = document.getElementById("retryBtn");
+const victoryMenuBtn = document.getElementById("victoryMenuBtn");
+const failureMenuBtn = document.getElementById("failureMenuBtn");
 
 // Player (Underwater Explorer) state
 const player = {
@@ -402,18 +410,18 @@ function update(dt) {
     if (aOptimal && bOptimal) {
       game.levelProgress = Math.min(100, game.levelProgress + 6.5 * dt);
       if (game.levelProgress >= 100) {
-        game.state = "levelcomplete";
+        triggerVictory();
       }
     }
 
     if (game.bellowsEnergy <= 0) {
-      game.state = "gameover";
+      triggerFailure("Bellows energy depleted from overheating.");
     }
 
     // 60-second countdown timer
     game.timeRemaining = Math.max(0, game.timeRemaining - dt);
     if (game.timeRemaining <= 0 && game.state === "playing") {
-      game.state = "gameover";
+      triggerFailure("Time expired before both hearths stabilized.");
     }
 
     // Update bellows pulses
@@ -747,30 +755,6 @@ function render() {
   if (game.state === "playing") {
     drawHUD();
   }
-
-  // 10. Level Complete / Game Over overlay
-  if (game.state === "levelcomplete" || game.state === "gameover") {
-    ctx.fillStyle = "rgba(2, 12, 24, 0.72)";
-    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-
-    ctx.textAlign = "center";
-    ctx.fillStyle = game.state === "levelcomplete" ? "#38ef7d" : "#ff6b6b";
-    ctx.font = "bold 34px 'Segoe UI', sans-serif";
-    ctx.fillText(
-      game.state === "levelcomplete" ? "INTRODUCTORY LEVEL COMPLETE!" : "BELLOWS ENERGY DEPLETED",
-      GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 - 20
-    );
-
-    ctx.fillStyle = "#e6f7ff";
-    ctx.font = "18px 'Segoe UI', sans-serif";
-    ctx.fillText(`Final Score: ${Math.floor(game.score)}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 18);
-
-    ctx.fillStyle = "#9ef0ff";
-    ctx.font = "15px 'Segoe UI', sans-serif";
-    ctx.fillText("Press ENTER to Play Again  |  Press ESC for Main Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 54);
-    ctx.textAlign = "left";
-  }
 }
 
 // Main game loop
@@ -793,6 +777,20 @@ function showMainMenu() {
   mainMenu.classList.remove("hidden");
   instructionsModal.classList.add("hidden");
   aboutModal.classList.add("hidden");
+  victoryModal.classList.add("hidden");
+  failureModal.classList.add("hidden");
+}
+
+function triggerVictory() {
+  game.state = "levelcomplete";
+  victoryStats.textContent = `Final Score: ${Math.floor(game.score)}  |  Time Left: ${Math.ceil(game.timeRemaining)}s`;
+  victoryModal.classList.remove("hidden");
+}
+
+function triggerFailure(reason) {
+  game.state = "gameover";
+  failureReason.textContent = `${reason} (Score: ${Math.floor(game.score)})`;
+  failureModal.classList.remove("hidden");
 }
 
 function drawForgeHearths() {
@@ -1143,7 +1141,14 @@ function startGame() {
   mainMenu.classList.add("hidden");
   instructionsModal.classList.add("hidden");
   aboutModal.classList.add("hidden");
+  victoryModal.classList.add("hidden");
+  failureModal.classList.add("hidden");
 }
+
+continueBtn.addEventListener("click", startGame);
+retryBtn.addEventListener("click", startGame);
+victoryMenuBtn.addEventListener("click", showMainMenu);
+failureMenuBtn.addEventListener("click", showMainMenu);
 
 startBtn.addEventListener("click", startGame);
 
